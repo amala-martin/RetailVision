@@ -1,7 +1,7 @@
 # RetailVision AI — Project Status
 
 **Last verified:** 2026-11-20
-**Current phase:** Phase 1 — Foundations (code done, waiting on MySQL install) · Phase 2 dataset research started
+**Current phase:** Phase 1 — Foundations (verified on MySQL 8.4.9) · Phase 2 dataset research started
 **Branch:** `feature/phase1-foundations`
 **Overall progress:** ~5% (foundations only; no product features yet)
 
@@ -69,7 +69,7 @@ A feature is VERIFIED only when it has been run and checked end to end.
 | 9 | Electricity analysis | NOT STARTED | Needs real bill data |
 | 10 | MSME business health | NOT STARTED | Label availability unknown |
 | 11 | Backend (FastAPI) | IN PROGRESS | App factory + `/api/v1/health` tested. Server started and `/docs` checked manually |
-| 12 | Database (MySQL) | IN PROGRESS | SQLAlchemy layer, `products` model, Alembic migration tested on SQLite. **Blocked on owner installing MySQL 8.4** before it can be verified on MySQL |
+| 12 | Database (MySQL) | VERIFIED (foundation) | MySQL 8.4.9 running as service `MySQL84`. DB `retailvision` (utf8mb4_unicode_ci), user `retailvision@127.0.0.1` limited to that DB. Migration at head, schema matches models (`alembic check`), CHECK constraints enforced, `/health` returns ok (2026-11-20) |
 | 13 | Dashboard (Streamlit) | NOT STARTED | |
 | 14 | IoT | NOT STARTED | No hardware selected |
 | 15 | Testing | IN PROGRESS | pytest: 10 tests passing (config, models, health, migrations) |
@@ -94,7 +94,7 @@ Image → freshness prediction → freshness score → stored result → dashboa
 ---
 
 ## 4. Blockers
-- **MySQL 8.4 not installed.** Needs admin rights and an owner-chosen password (see README → Setup). Until then, `/health` reports `database: unavailable`.
+None.
 
 ## 5. Bugs
 None (no code yet).

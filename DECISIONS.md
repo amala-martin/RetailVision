@@ -32,3 +32,14 @@ Each entry records what was decided, why, and its status
 | D-13 | Training compute | Local CPU (i5-13420H, 16 GB). MobileNetV3 transfer learning | Reproducible on the owner's machine. Revisit if training time becomes impractical |
 | D-14 | Git workflow | One feature branch per phase, merged via PR after review. No pushes without explicit permission | Shared repo owned by `amala-martin` |
 | D-15 | Python env | Project venv `.venv/` (Python 3.11) on D:, dependencies in `requirements.txt` | The global site-packages had conflicting/redundant packages (tensorflow + tensorflow_cpu), and C: has little free space |
+
+## Decided during dataset and model work (2026-11-20)
+
+| ID | Area | Decision | Alternatives considered | Reason |
+|---|---|---|---|---|
+| D-16 | Initial dataset | **FruQ-DB** (CC BY 4.0) for freshness model v1 | FruitNet, VegNet and others (not yet researched) | Only verified candidate with a 3-level grade. Downloaded and inspected (`data/DATASETS.md`) |
+| D-17 | Evaluation split | **Leave-one-item-out** over the 13 physical items recovered by clustering (`freshness/build_manifest.py`) | Random per-image split; temporal split within each item | FruQ-DB is time-lapse frames of 13 items, so a random split leaks near-duplicates. Holding out whole items measures generalisation to new produce |
+| D-18 | Freshness model v1 | Frozen ImageNet **MobileNetV3Small** + standardised logistic regression, folded into one `.keras` file | Colour histogram + LR (baseline); MobileNetV3Large + LR; full fine-tuning | Best held-out macro-F1 (0.627 vs 0.432 baseline, 0.510 Large) and fewest rotten→fresh errors (1.5%). Fine-tuning deferred: with 13 items it risks overfitting to item identity. See `reports/freshness/MODEL_CARD.md` |
+| D-19 | Class naming | Keep the dataset label `Mild` internally; display it as **Semi-Fresh** | Renaming files/labels | Keeps traceability to the source data. The mapping lives in model metadata |
+| D-20 | Product identification | Not in model v1. The user selects the product. Product names from item clustering are kept in the manifest for future work | Joint product + condition classifier | Only 13 items (11 products) with one physical example each, which is too few to train or validate product recognition credibly |
+| D-07 (update) | Freshness score | Implemented as `freshness/scoring.py` (`heuristic_expected_class_anchor_v1`). Held-out check: mean score Fresh 76.4 > Mild 55.0 > Rotten 8.3 | — | Status: Implemented, tested. Still experimental, not calibrated |

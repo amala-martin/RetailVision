@@ -1,9 +1,9 @@
 # RetailVision AI — Project Status
 
 **Last verified:** 2026-11-20
-**Current phase:** Phase 1 — Foundations (verified on MySQL 8.4.9) · Phase 2 dataset research started
-**Branch:** `feature/phase1-foundations`
-**Overall progress:** ~5% (foundations only; no product features yet)
+**Current phase:** Phase 3/4 — Freshness model v1 and heuristic score (tested) → next: analysis API + storage
+**Branches:** `feature/phase1-foundations` (foundations), `feature/freshness-model-v1` (dataset + model)
+**Overall progress:** ~15% (foundations + first ML component; no end-to-end flow yet)
 
 Status labels: NOT STARTED · IN PROGRESS · IMPLEMENTED · TESTED · VERIFIED · BLOCKED.
 A feature is VERIFIED only when it has been run and checked end to end.
@@ -59,9 +59,9 @@ A feature is VERIFIED only when it has been run and checked end to end.
 |---|---|---|---|
 | 0 | Repository audit | VERIFIED | This document |
 | 1 | Environment, config, logging, deps | TESTED | `.venv` (Py 3.11), pinned `requirements*.txt`, `core/config.py`, `core/logging_config.py`, `.env.example` |
-| 2 | Dataset research and acquisition | IN PROGRESS | FruQ-DB source verified, not downloaded (`data/DATASETS.md`) |
-| 3 | Freshness classifier | NOT STARTED | MobileNetV3 is the planned candidate, not yet evaluated |
-| 4 | Freshness score (0–100) | NOT STARTED | Methodology undecided |
+| 2 | Dataset research and acquisition | IN PROGRESS | FruQ-DB **ready for training**: downloaded (md5 verified), inspected, 13-item manifest committed (`data/annotations/fruqdb_manifest.csv`). Other candidates not yet researched |
+| 3 | Freshness classifier | TESTED (prototype) | v1 = MobileNetV3Small + LR. Leave-one-item-out: acc 66.3%, macro-F1 0.627, rotten→fresh 1.5%, Semi-Fresh F1 only 0.39. Inference module + CLI. **Not validated on real shop photos** (`reports/freshness/MODEL_CARD.md`) |
+| 4 | Freshness score (0–100) | TESTED (experimental heuristic) | `freshness/scoring.py`. Orders held-out classes correctly on average (76/55/8). Not calibrated |
 | 5 | Product and inventory | NOT STARTED | |
 | 6 | Dynamic pricing engine | NOT STARTED | |
 | 7 | Sales analytics | NOT STARTED | |
@@ -72,7 +72,7 @@ A feature is VERIFIED only when it has been run and checked end to end.
 | 12 | Database (MySQL) | VERIFIED (foundation) | MySQL 8.4.9 running as service `MySQL84`. DB `retailvision` (utf8mb4_unicode_ci), user `retailvision@127.0.0.1` limited to that DB. Migration at head, schema matches models (`alembic check`), CHECK constraints enforced, `/health` returns ok (2026-11-20) |
 | 13 | Dashboard (Streamlit) | NOT STARTED | |
 | 14 | IoT | NOT STARTED | No hardware selected |
-| 15 | Testing | IN PROGRESS | pytest: 10 tests passing (config, models, health, migrations) |
+| 15 | Testing | IN PROGRESS | pytest: 51 passing (config, models, health, migrations, preprocessing, scoring, dataset/splits, inference) |
 | 16 | Deployment | NOT STARTED | |
 
 ---
@@ -97,7 +97,15 @@ Image → freshness prediction → freshness score → stored result → dashboa
 None.
 
 ## 5. Bugs
-None (no code yet).
+- FIXED 2026-11-20: feature cache saved paths as an object array, so reloading failed (`allow_pickle=False`). Now saved as strings.
 
 ## 6. Next milestone
-Milestone 1, starting with Phase 1 foundations once the open questions are answered.
+Milestone 1. Done: image → prediction → score. Remaining, in order:
+1. `freshness_analyses` table + migration; `POST /api/v1/freshness/analyze` (upload limits, product selection, stores result); `GET` history.
+2. Pricing engine v1 (pure, tested) + endpoint.
+3. Streamlit freshness page calling the API.
+
+## 7. Audit log
+**2026-11-20 (session 2):** `AGENTS.md` added by owner (untracked) and read. Baseline re-run: 10/10 tests, migration at head, no drift, `pip check` clean.
+Found the real DB password in tracked `.env.example`. Restored the `change-me` placeholder (real value stays only in git-ignored `.env`; the change was never committed).
+Nothing else was implemented, partial or broken beyond what is listed in §2.

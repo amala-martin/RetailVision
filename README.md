@@ -149,6 +149,17 @@ pytest                                    # run tests (uses SQLite, no MySQL nee
 uvicorn backend.main:app --reload         # API at http://127.0.0.1:8000/docs
 ```
 
+**Freshness model** (dataset and weights are not in git; see `data/DATASETS.md`):
+
+```powershell
+# 1. download FruQ-DB.zip into data/raw/ and extract to data/raw/FruQ-DB/{Fresh,Mild,Rotten}
+python -m freshness.train evaluate        # leave-one-item-out comparison -> reports/freshness/evaluation.json
+python -m freshness.train export mnv3s    # -> models/freshness/v1/
+python -m freshness.inference photo.jpg   # condition, confidence, experimental freshness score
+```
+
+Current results and limitations: `reports/freshness/MODEL_CARD.md`.
+
 ## 8. Development Methodology
 
 The project will be developed incrementally through the following stages:

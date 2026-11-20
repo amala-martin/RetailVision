@@ -1,0 +1,34 @@
+# RetailVision AI — Decision Log
+
+Each entry records what was decided, why, and its status
+(Proposed · Selected · Installed · Configured · Implemented · Tested).
+
+## Established (from README, 2026-11-19)
+
+| ID | Area | Decision | Status | Reason / source |
+|---|---|---|---|---|
+| D-01 | Language | Python | Selected | README §5 |
+| D-02 | Deep learning | TensorFlow / Keras | Selected, installed globally (TF 2.21, not in a venv) | README §5 |
+| D-03 | Image model | MobileNetV3 as the starting candidate, compared against a simple baseline | Proposed | README §5. Efficient on CPU, which suits this machine (no CUDA GPU) |
+| D-04 | Backend | FastAPI | Selected | README §5 |
+| D-05 | Database | MySQL | Selected, **not installed** | README §5. See Q1 |
+| D-06 | Dashboard | Streamlit | Selected | README §5. No React plans found in the repo |
+
+## Proposed during audit (2026-11-20)
+
+| ID | Area | Proposal | Reason |
+|---|---|---|---|
+| D-07 | Freshness score | Do not use classifier confidence as freshness. v1: score = expected value over class probabilities with documented anchor values (e.g. Fresh=100, Semi/Mild=50, Rotten=0), labelled **experimental**. Replace with a regression/calibrated model if graded data is found | No validated freshness-score dataset is known yet. The probability-weighted mapping is transparent and easy to defend |
+| D-08 | Project layout | Keep the existing top-level folders. Add `backend/` (FastAPI app, DB models, migrations), `core/` (config, logging) and `tests/`. Inventory, sales, electricity, health and forecasting live under `business/` | Preserves the team's agreed layout instead of restructuring |
+| D-09 | DB access | SQLAlchemy 2 ORM + Alembic migrations, connection URL from `.env` | Keeps SQL out of routes, prevents SQL injection, makes the backend portable |
+| D-10 | Large files | `data/raw`, `data/processed` contents and model weights are git-ignored. Provenance goes in `data/DATASETS.md` | Repo hygiene |
+
+## Decided with owner (2026-11-20)
+
+| ID | Area | Decision | Reason |
+|---|---|---|---|
+| D-11 | Database | Install MySQL 8.4 LTS locally now and use it as the development DB. Automated unit tests run on SQLite through the same SQLAlchemy models so they need no server | Matches README from day one. SQLite keeps tests fast and self-contained |
+| D-12 | Product scope | Chosen from dataset research: whatever products have verified, licensed freshness labels (fresh / semi-fresh / rotten preferred) | Avoid committing to products with no usable data |
+| D-13 | Training compute | Local CPU (i5-13420H, 16 GB). MobileNetV3 transfer learning | Reproducible on the owner's machine. Revisit if training time becomes impractical |
+| D-14 | Git workflow | One feature branch per phase, merged via PR after review. No pushes without explicit permission | Shared repo owned by `amala-martin` |
+| D-15 | Python env | Project venv `.venv/` (Python 3.11) on D:, dependencies in `requirements.txt` | The global site-packages had conflicting/redundant packages (tensorflow + tensorflow_cpu), and C: has little free space |

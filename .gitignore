@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets / local config
+.env
+*.env.local
+!.env.example
+
+# Datasets (keep folder structure only)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+uploads/
+
+# Model weights and training artifacts
+models/*
+!models/.gitkeep
+*.h5
+*.keras
+*.tflite
+*.onnx
+*.pt
+*.pth
+logs/
+runs/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Databases
+*.db
+*.sqlite3
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

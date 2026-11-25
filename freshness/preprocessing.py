@@ -24,6 +24,8 @@ class ImageValidationError(ValueError):
 
 def load_image(source: bytes | str | Path) -> Image.Image:
     """Open and validate an image from bytes or a path; returns an RGB PIL image."""
+    if not isinstance(source, bytes) and not Path(source).is_file():
+        raise ImageValidationError(f"File not found: {source}")
     try:
         fp = io.BytesIO(source) if isinstance(source, bytes) else source
         with Image.open(fp) as probe:

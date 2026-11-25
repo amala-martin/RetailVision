@@ -36,6 +36,17 @@ def test_rejects_corrupt_or_non_image(payload):
         load_image(payload)
 
 
+def test_missing_path_reports_not_found(tmp_path):
+    with pytest.raises(ImageValidationError, match="File not found"):
+        load_image(tmp_path / "missing.webp")
+
+
+def test_accepts_path_with_uppercase_extension(tmp_path):
+    path = tmp_path / "photo.WEBP"
+    path.write_bytes(image_bytes(fmt="WEBP"))
+    assert load_image(path).mode == "RGB"
+
+
 def test_rejects_too_small():
     with pytest.raises(ImageValidationError, match="too small"):
         load_image(image_bytes(size=(32, 300)))

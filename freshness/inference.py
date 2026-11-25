@@ -97,10 +97,15 @@ def get_predictor(version: str = DEFAULT_MODEL_VERSION) -> FreshnessPredictor:
 
 
 def main() -> None:
+    import os
+
+    # Hide TensorFlow C++ info notices (e.g. CPU flags). The oneDNN notice still prints in TF 2.21.
+    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
     from core.logging_config import setup_logging
     from freshness.preprocessing import ImageValidationError
 
     setup_logging("WARNING")
+    logging.getLogger("tensorflow").setLevel(logging.ERROR)  # "no GPU on Windows" notice
     predictor = get_predictor()
     for path in sys.argv[1:]:
         try:

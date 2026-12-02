@@ -1,0 +1,44 @@
+"""Configuration settings for the RetailVision Streamlit dashboard."""
+
+import os
+
+# Toggle between deterministic in-memory mock data and live FastAPI backend.
+# Set USE_MOCK = False (or set env RETAILVISION_USE_MOCK=false) when backend is ready.
+_env_mock = os.getenv("RETAILVISION_USE_MOCK", "").strip().lower()
+if _env_mock in {"false", "0", "no"}:
+    USE_MOCK = False
+elif _env_mock in {"true", "1", "yes"}:
+    USE_MOCK = True
+else:
+    USE_MOCK = True
+
+# Base URL of the FastAPI backend (127.0.0.1 avoids IPv6 localhost fallback delay on Windows)
+API_BASE_URL = os.getenv("RETAILVISION_API_URL", "http://127.0.0.1:8000").rstrip("/")
+
+# Request timeout (seconds) for live API calls
+API_TIMEOUT_SECONDS = 3
+
+# Demo shop login credentials (single store owner / staff login for MSME shop)
+LOGIN_CREDENTIALS = {
+    "owner": "retail123",
+    "staff": "shop123",
+}
+
+# Consistent status color palette
+COLORS = {
+    "primary": "#2E7D32",       # Primary green
+    "good": "#2E7D32",          # Fresh / Healthy / OK / > 14 days
+    "good_bg": "#E8F5E9",
+    "warning": "#D97706",       # Near-expiry / At risk / Low stock / 3-14 days
+    "warning_bg": "#FEF3C7",
+    "critical": "#C62828",      # Spoiled / Critical / < 3 days
+    "critical_bg": "#FFEBEE",
+    "expired": "#424242",       # Dark grey for Expired
+    "expired_bg": "#E0E0E0",
+    "muted": "#5F6F65",
+    "border": "#D5E0D7",
+    "card_bg": "#FFFFFF",
+}
+
+# Auto-refresh interval in seconds for Overview and Inventory pages
+AUTO_REFRESH_SECONDS = 30

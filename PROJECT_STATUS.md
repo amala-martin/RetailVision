@@ -1,8 +1,8 @@
 # RetailVision AI — Project Status
 
-**Last verified:** 2026-11-20
-**Current phase:** Phase 3/4 — Freshness model v1 and heuristic score (tested) → next: analysis API + storage
-**Branches:** `feature/phase1-foundations` (foundations), `feature/freshness-model-v1` (dataset + model)
+**Last verified:** 2026-12-04
+**Current phase:** Phase 3/4 — Freshness model v2 (AgriFreshNET + FruQ-DB, tested) → next: analysis API + storage
+**Branches:** `feature/phase1-foundations` (foundations), `feature/freshness-model-v1` (dataset + model v1), `feature/agrifreshnet-model-v2` (AgriFreshNET + model v2)
 **Overall progress:** ~15% (foundations + first ML component; no end-to-end flow yet)
 
 Status labels: NOT STARTED · IN PROGRESS · IMPLEMENTED · TESTED · VERIFIED · BLOCKED.
@@ -59,9 +59,9 @@ A feature is VERIFIED only when it has been run and checked end to end.
 |---|---|---|---|
 | 0 | Repository audit | VERIFIED | This document |
 | 1 | Environment, config, logging, deps | TESTED | `.venv` (Py 3.11), pinned `requirements*.txt`, `core/config.py`, `core/logging_config.py`, `.env.example` |
-| 2 | Dataset research and acquisition | IN PROGRESS | FruQ-DB **ready for training**: downloaded (md5 verified), inspected, 13-item manifest committed (`data/annotations/fruqdb_manifest.csv`). Other candidates not yet researched |
-| 3 | Freshness classifier | TESTED (prototype) | v1 = MobileNetV3Small + LR. Leave-one-item-out: acc 66.3%, macro-F1 0.627, rotten→fresh 1.5%, Semi-Fresh F1 only 0.39. Inference module + CLI. **Not validated on real shop photos** (`reports/freshness/MODEL_CARD.md`) |
-| 4 | Freshness score (0–100) | TESTED (experimental heuristic) | `freshness/scoring.py`. Orders held-out classes correctly on average (76/55/8). Not calibrated |
+| 2 | Dataset research and acquisition | IN PROGRESS | FruQ-DB and **AgriFreshNET** ready for training. AgriFreshNET: 5,174 originals + 8,896 augmented copies, 101 capture sessions, 17 label-conflicting duplicates removed (`data/DATASETS.md`). Other candidates not yet researched |
+| 3 | Freshness classifier | TESTED (prototype) | **v2 (default)** = EfficientNet-B0 + LR, trained on both datasets, with a product head. Held-out acc 49.0% / macro-F1 0.498 / rotten→fresh 4.4% (AgriFreshNET sessions); 50.8% / 0.486 / 7.4% (FruQ-DB items). Product identification 98.5%. Semi-Fresh F1 ≈ 0.26. A random split would show 91.9% (session leakage). **Not validated on own shop photos** (`reports/freshness/MODEL_CARD.md`) |
+| 4 | Freshness score (0–100) | TESTED (experimental heuristic) | `freshness/scoring.py`. v2: separates rotten from the rest well (AUC 0.90 / 0.87), fresh vs semi-fresh poorly (AUC 0.75 / 0.71). Probabilities overconfident (ECE 0.42). Not calibrated |
 | 5 | Product and inventory | NOT STARTED | |
 | 6 | Dynamic pricing engine | NOT STARTED | |
 | 7 | Sales analytics | NOT STARTED | |
@@ -72,7 +72,7 @@ A feature is VERIFIED only when it has been run and checked end to end.
 | 12 | Database (MySQL) | VERIFIED (foundation) | MySQL 8.4.9 running as service `MySQL84`. DB `retailvision` (utf8mb4_unicode_ci), user `retailvision@127.0.0.1` limited to that DB. Migration at head, schema matches models (`alembic check`), CHECK constraints enforced, `/health` returns ok (2026-11-20) |
 | 13 | Dashboard (Streamlit) | NOT STARTED | |
 | 14 | IoT | NOT STARTED | No hardware selected |
-| 15 | Testing | IN PROGRESS | pytest: 51 passing (config, models, health, migrations, preprocessing, scoring, dataset/splits, inference) |
+| 15 | Testing | IN PROGRESS | pytest: 68 passing (config, models, health, migrations, preprocessing, scoring, dataset/splits incl. AgriFreshNET leakage checks, inference incl. real v1/v2 models) |
 | 16 | Deployment | NOT STARTED | |
 
 ---
@@ -109,3 +109,8 @@ Milestone 1. Done: image → prediction → score. Remaining, in order:
 **2026-11-20 (session 2):** `AGENTS.md` added by owner (untracked) and read. Baseline re-run: 10/10 tests, migration at head, no drift, `pip check` clean.
 Found the real DB password in tracked `.env.example`. Restored the `change-me` placeholder (real value stays only in git-ignored `.env`; the change was never committed).
 Nothing else was implemented, partial or broken beyond what is listed in §2.
+
+**2026-12-04:** Team proposal PDF ("AI and IoT Integrated Adaptive Market Intelligence System…") reviewed against the repo.
+Conflicts awaiting owner decision: PostgreSQL vs implemented MySQL, React vs planned Streamlit, MQTT/ESP32 sensors (no hardware yet),
+fruit scope (proposal: banana/apple/orange; apple is in neither dataset), 4 condition classes vs the datasets' 3.
+AgriFreshNET added and model v2 trained/evaluated (see §2 rows 2–4). Full test suite: 68 passed.

@@ -43,3 +43,14 @@ Each entry records what was decided, why, and its status
 | D-19 | Class naming | Keep the dataset label `Mild` internally; display it as **Semi-Fresh** | Renaming files/labels | Keeps traceability to the source data. The mapping lives in model metadata |
 | D-20 | Product identification | Not in model v1. The user selects the product. Product names from item clustering are kept in the manifest for future work | Joint product + condition classifier | Only 13 items (11 products) with one physical example each, which is too few to train or validate product recognition credibly |
 | D-07 (update) | Freshness score | Implemented as `freshness/scoring.py` (`heuristic_expected_class_anchor_v1`). Held-out check: mean score Fresh 76.4 > Mild 55.0 > Rotten 8.3 | — | Status: Implemented, tested. Still experimental, not calibrated |
+
+## Decided during AgriFreshNET work (2026-12-04)
+
+| ID | Area | Decision | Alternatives considered | Reason |
+|---|---|---|---|---|
+| D-21 | Second dataset | Adopt **AgriFreshNET** (CC BY 4.0, Mendeley 10.17632/42m5tb7yv9.1), supplied by the team as `Processed Data` | Raw Data.zip (not downloaded) | Market/smartphone photos of 8 products with Fresh/Semi-Fresh/Rotten labels, closer to the target use than FruQ-DB's lab images |
+| D-22 | AgriFreshNET split | 5-fold StratifiedGroupKFold by **capture session** (product + class + dates ≤2 days apart). `aug_` copies are training-only. Label-conflicting duplicates are removed | Random image split | Measured: a random split gives 91.9% accuracy against 48.2% session-held-out, so a random split mostly measures session recognition |
+| D-23 | Freshness model v2 | **EfficientNet-B0** + LR trained on AgriFreshNET + FruQ-DB. Default model | MobileNetV3Small/Large, AFN-only, FruQ-only (v1) | Best macro-F1 on AgriFreshNET and lowest rotten→fresh on both datasets (4.4% / 7.4%). MobileNetV3Small (both) is better on FruQ-DB but calls 10–18% of rotten produce fresh |
+| D-24 | Product identification | Add a product head (AgriFreshNET's 8 products). The result is a **suggestion** the user confirms | User always selects product (D-20) | 98.5% session-held-out accuracy. Supersedes D-20 for those 8 products. It cannot reject unsupported produce |
+| D-25 | Shelf life | Do **not** train shelf-life regression from AgriFreshNET folder day ranges | Use the range midpoint as the target | The ranges are class-level annotations, not per-photo ages. Shelf life needs time-series data from the project's own stock |
+| D-26 | Stack conflicts with team proposal PDF | **Open, awaiting owner.** Keep MySQL + FastAPI + (planned) Streamlit until decided | PostgreSQL, React, MQTT per proposal | AGENTS.md: no silent architecture switch |

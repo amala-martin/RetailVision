@@ -152,10 +152,12 @@ uvicorn backend.main:app --reload         # API at http://127.0.0.1:8000/docs
 **Freshness model** (dataset and weights are not in git; see `data/DATASETS.md`):
 
 ```powershell
-# 1. download FruQ-DB.zip into data/raw/ and extract to data/raw/FruQ-DB/{Fresh,Mild,Rotten}
-python -m freshness.train evaluate        # leave-one-item-out comparison -> reports/freshness/evaluation.json
-python -m freshness.train export mnv3s    # -> models/freshness/v1/
-python -m freshness.inference photo.jpg   # condition, confidence, experimental freshness score
+# 1. FruQ-DB.zip -> data/raw/FruQ-DB/{Fresh,Mild,Rotten}
+#    AgriFreshNET Processed_Data.zip -> data/raw/AgriFreshNET/Processed Data/<24 class folders>
+python -m freshness.train evaluate --dataset agrifreshnet   # session-grouped CV -> reports/freshness/evaluation_agrifreshnet.json
+python -m freshness.train evaluate --dataset fruqdb         # leave-one-item-out -> reports/freshness/evaluation_fruqdb.json
+python -m freshness.train export effb0 --train-on agrifreshnet fruqdb --version v2   # -> models/freshness/v2/ (default)
+python -m freshness.inference photo.jpg   # condition, confidence, experimental score, suggested product
 ```
 
 Current results and limitations: `reports/freshness/MODEL_CARD.md`.

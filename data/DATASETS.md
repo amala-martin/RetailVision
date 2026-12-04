@@ -61,5 +61,35 @@ dataset-provided labels** (e.g. `orange_oval` was identified as kaki/persimmon f
 
 **Split policy:** all evaluation is leave-one-item-out (`freshness/dataset.py`). A random per-image split is not used.
 
+## AgriFreshNET Freshness and Shelf-Life Image Dataset
+
+| Field | Value |
+|---|---|
+| Status | **Ready for training** (2026-12-04): `Processed Data.zip` supplied by the project team, extracted, inspected, session-grouped manifest built |
+| Official source | https://data.mendeley.com/datasets/42m5tb7yv9/1, DOI 10.17632/42m5tb7yv9.1 (record page read 2026-12-04) |
+| Authors | Fouzia Risdin, Hafsha Salauddin, Tasniya Aziza Tufa, Md Jakir Hossain (East West University, Dhaka) |
+| Published | 2026-07-30 (v1) |
+| License | CC BY 4.0: academic and commercial use **with attribution**. The Mendeley site footer reserves text/data-mining rights for the *site*; the dataset itself is CC BY 4.0 |
+| Files | `Raw Data.zip` (original photos, **not downloaded**) and `Processed_Data.zip` (used here: 348.8 MB, 14,160 JPEGs, all 512×512 RGB) |
+| Collection (per record) | Smartphone photos in local markets, supermarkets, households, farms and storage, under varied lighting, backgrounds and angles |
+| Products | Banana, Bitter melon, Cucumber, Eggplant, Orange, Papaya, Pineapple, Tomato |
+| Labels | 24 folders = 8 products × Fresh / Semi-Fresh / Rotten. Each folder name carries the authors' approximate shelf-life range in days, e.g. `Fresh Banana(1-4)` |
+
+**Inspection findings (2026-12-04, verified):**
+- **8,943 of 14,160 files (63%) are pre-augmented copies** named `aug_<n>_<original>`. Every copy's original is in the same
+  folder. The record page does not state this, but the folder counts are padded to exactly 590 with augmentation.
+- **5,217 original photos**, very unevenly spread: Rotten Cucumber has only 47 and Semi-Fresh Papaya only 49, while Fresh Tomato has 590 (no augmentation).
+- **17 originals are byte-identical in both `Fresh Orange` and `Semi fresh Orange`** (conflicting labels). They are excluded with
+  all their augmented copies. 9 further within-class exact duplicates are reduced to one copy.
+- Camera filenames carry capture dates (Oct 2025 – Feb 2026). Each product was photographed in several batches over months, so
+  **day ranges are class-level annotations, not per-photo ages**, and cannot be used as a per-image shelf-life target.
+- After cleaning: **5,174 originals + 8,896 augmented = 14,070 rows, 101 capture sessions**.
+
+**Item grouping (`data/annotations/agrifreshnet_manifest.csv`, committed):** built by `python -m freshness.build_agrifreshnet_manifest`.
+A *session* is one product + class with capture dates no more than 2 days apart. Augmented copies inherit their original's session.
+
+**Split policy:** 5-fold `StratifiedGroupKFold` by session (stratified by product × class, seed 42). Augmented copies are
+**training-only**, and all reported metrics are on original photos from sessions the model never saw.
+
 ## Other candidates (not yet researched)
-AgriFreshNET, VegNet, FruitNet (Indian fruits, good/bad/mixed), AFruitDB, banana defect datasets, strawberry/avocado ripening datasets.
+VegNet, FruitNet (Indian fruits, good/bad/mixed), AFruitDB, banana defect datasets, strawberry/avocado ripening datasets.

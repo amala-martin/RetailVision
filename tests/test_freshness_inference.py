@@ -1,5 +1,5 @@
 """Inference tests use a tiny stand-in Keras model, so they do not need the trained model.
-One optional test exercises the real model when models/freshness/v1 exists."""
+Optional tests exercise the real models when models/freshness/v1 or v2 exist."""
 
 import io
 import json
@@ -77,3 +77,49 @@ def test_real_model_loads_and_predicts():
     result = predictor.predict(png_bytes())
     assert result.condition in CLASS_NAMES
     assert 0 <= result.freshness_score <= 100
+
+
+def write_two_head_stub(model_dir, fresh_bias, product_bias, product_names):
+    """Constant-output model with freshness and product heads (v2 layout)."""
+    model_dir.mkdir(parents=True)
+    inp = tf.keras.Input((*IMAGE_SIZE, 3))
+    pooled = tf.keras.layers.GlobalAveragePooling2D()(inp)
+    fresh = tf.keras.layers.Dense(3, activation="softmax", name="freshness")
+    prod = tf.keras.layers.Dense(len(product_names), activation="softmax", name="product")
+    model = tf.keras.Model(inp, [fresh(pooled), prod(pooled)])
+    fresh.set_weights([np.zeros((3, 3), np.float32), np.array(fresh_bias, np.float32)])
+    prod.set_weights([np.zeros((3, len(product_names)), np.float32), np.array(product_bias, np.float32)])
+    model.save(model_dir / "model.keras")
+    meta = {"version": "test2", "class_names": list(CLASS_NAMES), "product_names": product_names,
+            "display_names": {"Fresh": "Fresh", "Mild": "Semi-Fresh", "Rotten": "Rotten"},
+            "trained_on": {"agrifreshnet": {"products": product_names}}}
+    (model_dir / "metadata.json").write_text(json.dumps(meta))
+    return model_dir
+
+
+def test_two_head_model_suggests_product(tmp_path):
+    names = ["Banana", "Orange", "Tomato"]
+    predictor = FreshnessPredictor(write_two_head_stub(tmp_path / "m", [5.0, 0, 0], [0, 4.0, 0], names))
+    result = predictor.predict(png_bytes())
+    assert result.condition == "Fresh"
+    assert result.suggested_product == "Orange"
+    assert 0.9 < result.product_confidence <= 1.0
+    # Coverage limitation comes from the model's metadata, not a hard-coded dataset.
+    assert "Banana, Orange, Tomato" in result.limitations[0]
+
+
+def test_single_head_model_has_no_product(tmp_path):
+    predictor = FreshnessPredictor(write_stub_model(tmp_path / "m", [0, 0, 0]))
+    result = predictor.predict(png_bytes())
+    assert result.suggested_product is None and result.product_confidence is None
+
+
+@pytest.mark.skipif(not (get_settings().models_dir / "freshness" / "v2" / "model.keras").exists(),
+                    reason="trained model v2 not present")
+def test_real_model_v2_predicts_condition_and_product():
+    predictor = FreshnessPredictor(get_settings().models_dir / "freshness" / "v2")
+    result = predictor.predict(png_bytes())
+    assert result.condition in CLASS_NAMES
+    assert 0 <= result.freshness_score <= 100
+    assert result.suggested_product in predictor.product_names
+    assert 0 < result.product_confidence <= 1

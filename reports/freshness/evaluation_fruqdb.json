@@ -1,0 +1,1562 @@
+{
+  "created_utc": "2026-12-04T13:12:55+00:00",
+  "dataset": "fruqdb",
+  "protocol": "leave-one-item-out over 13 physical items",
+  "classifier": "StandardScaler + LogisticRegression(C=0.1, class_weight=balanced)",
+  "seed": 42,
+  "n_eval_images": 5647,
+  "within": {
+    "hist": {
+      "n": 5647,
+      "accuracy": 0.4533,
+      "macro_f1": 0.4321,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.4509,
+          "recall": 0.5454,
+          "f1": 0.4937,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.2509,
+          "recall": 0.2559,
+          "f1": 0.2534,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.6314,
+          "recall": 0.486,
+          "f1": 0.5492,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            1190,
+            639,
+            353
+          ],
+          [
+            772,
+            349,
+            243
+          ],
+          [
+            677,
+            403,
+            1021
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.3222,
+      "probability_ece": 0.4975,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 66.3,
+            "p10": 0.1,
+            "p90": 100.0
+          },
+          "Mild": {
+            "mean": 67.2,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "Rotten": {
+            "mean": 42.3,
+            "p10": 0.0,
+            "p90": 100.0
+          }
+        },
+        "auc_fresh_vs_rest": 0.6198,
+        "auc_rotten_vs_rest": 0.6894
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.2336,
+          "macro_f1": 0.1263
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.3945,
+          "macro_f1": 0.219
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.4614,
+          "macro_f1": 0.2105
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.0767,
+          "macro_f1": 0.0475
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.4331,
+          "macro_f1": 0.4386
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.7524,
+          "macro_f1": 0.7185
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.4447,
+          "macro_f1": 0.2052
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.8367,
+          "macro_f1": 0.3037
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.4907,
+          "macro_f1": 0.3141
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.531,
+          "macro_f1": 0.5076
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.4,
+          "macro_f1": 0.1905
+        }
+      }
+    },
+    "mnv3s": {
+      "n": 5647,
+      "accuracy": 0.6625,
+      "macro_f1": 0.6271,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.7367,
+          "recall": 0.6269,
+          "f1": 0.6774,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.3951,
+          "recall": 0.3922,
+          "f1": 0.3937,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.7545,
+          "recall": 0.8748,
+          "f1": 0.8102,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            1368,
+            588,
+            226
+          ],
+          [
+            457,
+            535,
+            372
+          ],
+          [
+            32,
+            231,
+            1838
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.0152,
+      "probability_ece": 0.2509,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 76.4,
+            "p10": 39.1,
+            "p90": 100.0
+          },
+          "Mild": {
+            "mean": 55.0,
+            "p10": 1.3,
+            "p90": 100.0
+          },
+          "Rotten": {
+            "mean": 8.3,
+            "p10": 0.0,
+            "p90": 36.5
+          }
+        },
+        "auc_fresh_vs_rest": 0.8305,
+        "auc_rotten_vs_rest": 0.9259
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.285,
+          "macro_f1": 0.2648
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.5342,
+          "macro_f1": 0.2964
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.4626,
+          "macro_f1": 0.2337
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.8232,
+          "macro_f1": 0.7467
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.8347,
+          "macro_f1": 0.6222
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.5444,
+          "macro_f1": 0.4788
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.9763,
+          "macro_f1": 0.977
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 1.0,
+          "macro_f1": 1.0
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.5,
+          "macro_f1": 0.2705
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.5853,
+          "macro_f1": 0.5742
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.8171,
+          "macro_f1": 0.7762
+        }
+      }
+    },
+    "mnv3l": {
+      "n": 5647,
+      "accuracy": 0.5463,
+      "macro_f1": 0.5101,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.5669,
+          "recall": 0.5784,
+          "f1": 0.5726,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.1643,
+          "recall": 0.1818,
+          "f1": 0.1726,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.8237,
+          "recall": 0.7496,
+          "f1": 0.7849,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            1262,
+            864,
+            56
+          ],
+          [
+            835,
+            248,
+            281
+          ],
+          [
+            129,
+            397,
+            1575
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.0614,
+      "probability_ece": 0.336,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 76.9,
+            "p10": 49.2,
+            "p90": 100.0
+          },
+          "Mild": {
+            "mean": 67.4,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "Rotten": {
+            "mean": 15.7,
+            "p10": 0.0,
+            "p90": 49.4
+          }
+        },
+        "auc_fresh_vs_rest": 0.8075,
+        "auc_rotten_vs_rest": 0.9224
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.2336,
+          "macro_f1": 0.1921
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.7948,
+          "macro_f1": 0.5711
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.1577,
+          "macro_f1": 0.096
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.7449,
+          "macro_f1": 0.6548
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.4066,
+          "macro_f1": 0.4206
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.6465,
+          "macro_f1": 0.528
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.6561,
+          "macro_f1": 0.539
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.951,
+          "macro_f1": 0.6572
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.2824,
+          "macro_f1": 0.2574
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.4438,
+          "macro_f1": 0.4282
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.8686,
+          "macro_f1": 0.8538
+        }
+      }
+    },
+    "effb0": {
+      "n": 5647,
+      "accuracy": 0.6009,
+      "macro_f1": 0.5853,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.736,
+          "recall": 0.6888,
+          "f1": 0.7116,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.3971,
+          "recall": 0.4824,
+          "f1": 0.4356,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.6324,
+          "recall": 0.5864,
+          "f1": 0.6085,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            1503,
+            382,
+            297
+          ],
+          [
+            287,
+            658,
+            419
+          ],
+          [
+            252,
+            617,
+            1232
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.1199,
+      "probability_ece": 0.3036,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 75.7,
+            "p10": 19.0,
+            "p90": 99.7
+          },
+          "Mild": {
+            "mean": 47.1,
+            "p10": 0.4,
+            "p90": 95.8
+          },
+          "Rotten": {
+            "mean": 25.2,
+            "p10": 0.0,
+            "p90": 59.4
+          }
+        },
+        "auc_fresh_vs_rest": 0.8174,
+        "auc_rotten_vs_rest": 0.8282
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.5537,
+          "macro_f1": 0.4464
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.2183,
+          "macro_f1": 0.1252
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.8014,
+          "macro_f1": 0.57
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.0861,
+          "macro_f1": 0.0615
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.8347,
+          "macro_f1": 0.5942
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.6465,
+          "macro_f1": 0.5233
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.8735,
+          "macro_f1": 0.8688
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.951,
+          "macro_f1": 0.6572
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.4676,
+          "macro_f1": 0.2124
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.5756,
+          "macro_f1": 0.5687
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.64,
+          "macro_f1": 0.5044
+        }
+      }
+    }
+  },
+  "cross_train_on_agrifreshnet": {
+    "hist": {
+      "n": 5647,
+      "accuracy": 0.4927,
+      "macro_f1": 0.4934,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.4964,
+          "recall": 0.4436,
+          "f1": 0.4685,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.3669,
+          "recall": 0.5828,
+          "f1": 0.4503,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.666,
+          "recall": 0.485,
+          "f1": 0.5613,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            968,
+            832,
+            382
+          ],
+          [
+            440,
+            795,
+            129
+          ],
+          [
+            542,
+            540,
+            1019
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.258,
+      "probability_ece": 0.3124,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 59.9,
+            "p10": 0.0,
+            "p90": 92.3
+          },
+          "Mild": {
+            "mean": 59.6,
+            "p10": 37.3,
+            "p90": 97.8
+          },
+          "Rotten": {
+            "mean": 42.2,
+            "p10": 0.0,
+            "p90": 82.7
+          }
+        },
+        "auc_fresh_vs_rest": 0.5975,
+        "auc_rotten_vs_rest": 0.6429
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.9603,
+          "macro_f1": 0.9556
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.8501,
+          "macro_f1": 0.6152
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.4054,
+          "macro_f1": 0.2046
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.4538,
+          "macro_f1": 0.2138
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.1653,
+          "macro_f1": 0.0946
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.3856,
+          "macro_f1": 0.1855
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.4447,
+          "macro_f1": 0.2122
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.5878,
+          "macro_f1": 0.4066
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.5509,
+          "macro_f1": 0.2426
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.3372,
+          "macro_f1": 0.3383
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.2286,
+          "macro_f1": 0.1636
+        }
+      }
+    },
+    "mnv3s": {
+      "n": 5647,
+      "accuracy": 0.6189,
+      "macro_f1": 0.613,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.6324,
+          "recall": 0.6338,
+          "f1": 0.6331,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.4798,
+          "recall": 0.61,
+          "f1": 0.5371,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.7416,
+          "recall": 0.6092,
+          "f1": 0.6689,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            1383,
+            446,
+            353
+          ],
+          [
+            439,
+            832,
+            93
+          ],
+          [
+            365,
+            456,
+            1280
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.1737,
+      "probability_ece": 0.2922,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 73.6,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "Mild": {
+            "mean": 62.2,
+            "p10": 41.2,
+            "p90": 99.5
+          },
+          "Rotten": {
+            "mean": 28.3,
+            "p10": 0.0,
+            "p90": 99.4
+          }
+        },
+        "auc_fresh_vs_rest": 0.7334,
+        "auc_rotten_vs_rest": 0.7706
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.7033,
+          "macro_f1": 0.726
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.4105,
+          "macro_f1": 0.3119
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.6075,
+          "macro_f1": 0.4826
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.4507,
+          "macro_f1": 0.2071
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.8678,
+          "macro_f1": 0.8095
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.7146,
+          "macro_f1": 0.7197
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.5336,
+          "macro_f1": 0.5191
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.8245,
+          "macro_f1": 0.3206
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.5417,
+          "macro_f1": 0.2342
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.531,
+          "macro_f1": 0.4912
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.7771,
+          "macro_f1": 0.6633
+        }
+      }
+    },
+    "mnv3l": {
+      "n": 5647,
+      "accuracy": 0.4431,
+      "macro_f1": 0.4366,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.4121,
+          "recall": 0.3414,
+          "f1": 0.3734,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.1967,
+          "recall": 0.3006,
+          "f1": 0.2378,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.7675,
+          "recall": 0.6411,
+          "f1": 0.6987,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            745,
+            1326,
+            111
+          ],
+          [
+            657,
+            410,
+            297
+          ],
+          [
+            406,
+            348,
+            1347
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.1932,
+      "probability_ece": 0.4769,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 65.9,
+            "p10": 49.6,
+            "p90": 100.0
+          },
+          "Mild": {
+            "mean": 63.9,
+            "p10": 0.4,
+            "p90": 100.0
+          },
+          "Rotten": {
+            "mean": 28.5,
+            "p10": 0.0,
+            "p90": 100.0
+          }
+        },
+        "auc_fresh_vs_rest": 0.701,
+        "auc_rotten_vs_rest": 0.7771
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.2336,
+          "macro_f1": 0.1961
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.3697,
+          "macro_f1": 0.18
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.0713,
+          "macro_f1": 0.0508
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.7512,
+          "macro_f1": 0.5203
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.519,
+          "macro_f1": 0.5147
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.5293,
+          "macro_f1": 0.4663
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.3656,
+          "macro_f1": 0.3213
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.8163,
+          "macro_f1": 0.3698
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.3426,
+          "macro_f1": 0.3392
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.4767,
+          "macro_f1": 0.4755
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.6171,
+          "macro_f1": 0.5345
+        }
+      }
+    },
+    "effb0": {
+      "n": 5647,
+      "accuracy": 0.4594,
+      "macro_f1": 0.4356,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.476,
+          "recall": 0.472,
+          "f1": 0.474,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.1759,
+          "recall": 0.2053,
+          "f1": 0.1894,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.679,
+          "recall": 0.6111,
+          "f1": 0.6433,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            1030,
+            772,
+            380
+          ],
+          [
+            857,
+            280,
+            227
+          ],
+          [
+            277,
+            540,
+            1284
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.1318,
+      "probability_ece": 0.4887,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 64.8,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "Mild": {
+            "mean": 72.7,
+            "p10": 2.2,
+            "p90": 100.0
+          },
+          "Rotten": {
+            "mean": 25.6,
+            "p10": 0.0,
+            "p90": 92.8
+          }
+        },
+        "auc_fresh_vs_rest": 0.6697,
+        "auc_rotten_vs_rest": 0.8432
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.6262,
+          "macro_f1": 0.5107
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.1295,
+          "macro_f1": 0.0765
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.5082,
+          "macro_f1": 0.4556
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.4507,
+          "macro_f1": 0.2071
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.157,
+          "macro_f1": 0.2303
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.7127,
+          "macro_f1": 0.5743
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.4565,
+          "macro_f1": 0.2372
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.8367,
+          "macro_f1": 0.3037
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.0926,
+          "macro_f1": 0.114
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.4516,
+          "macro_f1": 0.4094
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.8457,
+          "macro_f1": 0.8263
+        }
+      }
+    }
+  },
+  "combined_plus_agrifreshnet": {
+    "hist": {
+      "n": 5647,
+      "accuracy": 0.4576,
+      "macro_f1": 0.4298,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.4104,
+          "recall": 0.4702,
+          "f1": 0.4383,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.2303,
+          "recall": 0.2053,
+          "f1": 0.2171,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.6618,
+          "recall": 0.6083,
+          "f1": 0.6339,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            1026,
+            756,
+            400
+          ],
+          [
+            831,
+            280,
+            253
+          ],
+          [
+            643,
+            180,
+            1278
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.306,
+      "probability_ece": 0.3951,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 60.0,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "Mild": {
+            "mean": 73.4,
+            "p10": 22.7,
+            "p90": 100.0
+          },
+          "Rotten": {
+            "mean": 38.1,
+            "p10": 0.0,
+            "p90": 99.2
+          }
+        },
+        "auc_fresh_vs_rest": 0.5332,
+        "auc_rotten_vs_rest": 0.7051
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.778,
+          "macro_f1": 0.7319
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.7176,
+          "macro_f1": 0.5505
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.0467,
+          "macro_f1": 0.0334
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.4538,
+          "macro_f1": 0.212
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.4612,
+          "macro_f1": 0.4591
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.3856,
+          "macro_f1": 0.1855
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.4447,
+          "macro_f1": 0.2069
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.7347,
+          "macro_f1": 0.437
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.3148,
+          "macro_f1": 0.2424
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.3798,
+          "macro_f1": 0.3443
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.5486,
+          "macro_f1": 0.417
+        }
+      }
+    },
+    "mnv3s": {
+      "n": 5647,
+      "accuracy": 0.6878,
+      "macro_f1": 0.6696,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.6583,
+          "recall": 0.8016,
+          "f1": 0.7229,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.6534,
+          "recall": 0.5044,
+          "f1": 0.5693,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.747,
+          "recall": 0.6887,
+          "f1": 0.7167,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            1749,
+            82,
+            351
+          ],
+          [
+            537,
+            688,
+            139
+          ],
+          [
+            371,
+            283,
+            1447
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.1766,
+      "probability_ece": 0.2375,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 79.2,
+            "p10": 1.8,
+            "p90": 100.0
+          },
+          "Mild": {
+            "mean": 64.6,
+            "p10": 23.9,
+            "p90": 99.9
+          },
+          "Rotten": {
+            "mean": 24.3,
+            "p10": 0.0,
+            "p90": 97.7
+          }
+        },
+        "auc_fresh_vs_rest": 0.7834,
+        "auc_rotten_vs_rest": 0.8387
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 1.0,
+          "macro_f1": 1.0
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.4105,
+          "macro_f1": 0.3154
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.5607,
+          "macro_f1": 0.4356
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.4507,
+          "macro_f1": 0.2071
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 1.0,
+          "macro_f1": 1.0
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.8677,
+          "macro_f1": 0.8589
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.8261,
+          "macro_f1": 0.7897
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.8367,
+          "macro_f1": 0.3239
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.5324,
+          "macro_f1": 0.3525
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.5097,
+          "macro_f1": 0.4816
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.7771,
+          "macro_f1": 0.6633
+        }
+      }
+    },
+    "mnv3l": {
+      "n": 5647,
+      "accuracy": 0.4684,
+      "macro_f1": 0.4558,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.454,
+          "recall": 0.4189,
+          "f1": 0.4358,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.2166,
+          "recall": 0.2903,
+          "f1": 0.2481,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.7392,
+          "recall": 0.6354,
+          "f1": 0.6834,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            914,
+            1134,
+            134
+          ],
+          [
+            631,
+            396,
+            337
+          ],
+          [
+            468,
+            298,
+            1335
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.2228,
+      "probability_ece": 0.4654,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 65.9,
+            "p10": 50.0,
+            "p90": 100.0
+          },
+          "Mild": {
+            "mean": 60.9,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "Rotten": {
+            "mean": 29.5,
+            "p10": 0.0,
+            "p90": 100.0
+          }
+        },
+        "auc_fresh_vs_rest": 0.6833,
+        "auc_rotten_vs_rest": 0.7501
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.2336,
+          "macro_f1": 0.1916
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.3697,
+          "macro_f1": 0.18
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.3785,
+          "macro_f1": 0.2522
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.7872,
+          "macro_f1": 0.5467
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.3273,
+          "macro_f1": 0.3269
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.5614,
+          "macro_f1": 0.5016
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.2964,
+          "macro_f1": 0.2031
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.8367,
+          "macro_f1": 0.3171
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.1481,
+          "macro_f1": 0.1654
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.4787,
+          "macro_f1": 0.4354
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.7429,
+          "macro_f1": 0.5676
+        }
+      }
+    },
+    "effb0": {
+      "n": 5647,
+      "accuracy": 0.5082,
+      "macro_f1": 0.4865,
+      "per_class": {
+        "Fresh": {
+          "precision": 0.5527,
+          "recall": 0.5188,
+          "f1": 0.5352,
+          "support": 2182
+        },
+        "Mild": {
+          "precision": 0.2303,
+          "recall": 0.2808,
+          "f1": 0.2531,
+          "support": 1364
+        },
+        "Rotten": {
+          "precision": 0.6999,
+          "recall": 0.6449,
+          "f1": 0.6713,
+          "support": 2101
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Fresh",
+          "Mild",
+          "Rotten"
+        ],
+        "rows_true_cols_pred": [
+          [
+            1132,
+            689,
+            361
+          ],
+          [
+            761,
+            383,
+            220
+          ],
+          [
+            155,
+            591,
+            1355
+          ]
+        ]
+      },
+      "rotten_predicted_fresh_rate": 0.0738,
+      "probability_ece": 0.4206,
+      "heuristic_score": {
+        "by_true_class": {
+          "Fresh": {
+            "mean": 68.1,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "Mild": {
+            "mean": 70.2,
+            "p10": 0.2,
+            "p90": 100.0
+          },
+          "Rotten": {
+            "mean": 22.1,
+            "p10": 0.0,
+            "p90": 51.7
+          }
+        },
+        "auc_fresh_vs_rest": 0.7102,
+        "auc_rotten_vs_rest": 0.8664
+      },
+      "per_product": {
+        "Avocado": {
+          "n": 428,
+          "accuracy": 0.5888,
+          "macro_f1": 0.488
+        },
+        "Banana": {
+          "n": 687,
+          "accuracy": 0.1441,
+          "macro_f1": 0.0917
+        },
+        "Cucumber": {
+          "n": 856,
+          "accuracy": 0.4825,
+          "macro_f1": 0.3368
+        },
+        "Grapefruit": {
+          "n": 639,
+          "accuracy": 0.4507,
+          "macro_f1": 0.2071
+        },
+        "Kaki": {
+          "n": 605,
+          "accuracy": 0.157,
+          "macro_f1": 0.2303
+        },
+        "Papaya": {
+          "n": 529,
+          "accuracy": 0.69,
+          "macro_f1": 0.5572
+        },
+        "Peach": {
+          "n": 506,
+          "accuracy": 0.8715,
+          "macro_f1": 0.8578
+        },
+        "Pepper": {
+          "n": 490,
+          "accuracy": 0.8367,
+          "macro_f1": 0.3037
+        },
+        "Strawberry": {
+          "n": 216,
+          "accuracy": 0.0,
+          "macro_f1": 0.0
+        },
+        "Tomato": {
+          "n": 516,
+          "accuracy": 0.6957,
+          "macro_f1": 0.7021
+        },
+        "Watermelon": {
+          "n": 175,
+          "accuracy": 0.8457,
+          "macro_f1": 0.8263
+        }
+      }
+    }
+  }
+}

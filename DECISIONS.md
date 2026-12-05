@@ -1,0 +1,56 @@
+# RetailVision AI — Decision Log
+
+Each entry records what was decided, why, and its status
+(Proposed · Selected · Installed · Configured · Implemented · Tested).
+
+## Established (from README, 2026-11-19)
+
+| ID | Area | Decision | Status | Reason / source |
+|---|---|---|---|---|
+| D-01 | Language | Python | Selected | README §5 |
+| D-02 | Deep learning | TensorFlow / Keras | Selected, installed globally (TF 2.21, not in a venv) | README §5 |
+| D-03 | Image model | MobileNetV3 as the starting candidate, compared against a simple baseline | Proposed | README §5. Efficient on CPU, which suits this machine (no CUDA GPU) |
+| D-04 | Backend | FastAPI | Selected | README §5 |
+| D-05 | Database | MySQL | Selected, **not installed** | README §5. See Q1 |
+| D-06 | Dashboard | Streamlit | Selected | README §5. No React plans found in the repo |
+
+## Proposed during audit (2026-11-20)
+
+| ID | Area | Proposal | Reason |
+|---|---|---|---|
+| D-07 | Freshness score | Do not use classifier confidence as freshness. v1: score = expected value over class probabilities with documented anchor values (e.g. Fresh=100, Semi/Mild=50, Rotten=0), labelled **experimental**. Replace with a regression/calibrated model if graded data is found | No validated freshness-score dataset is known yet. The probability-weighted mapping is transparent and easy to defend |
+| D-08 | Project layout | Keep the existing top-level folders. Add `backend/` (FastAPI app, DB models, migrations), `core/` (config, logging) and `tests/`. Inventory, sales, electricity, health and forecasting live under `business/` | Preserves the team's agreed layout instead of restructuring |
+| D-09 | DB access | SQLAlchemy 2 ORM + Alembic migrations, connection URL from `.env` | Keeps SQL out of routes, prevents SQL injection, makes the backend portable |
+| D-10 | Large files | `data/raw`, `data/processed` contents and model weights are git-ignored. Provenance goes in `data/DATASETS.md` | Repo hygiene |
+
+## Decided with owner (2026-11-20)
+
+| ID | Area | Decision | Reason |
+|---|---|---|---|
+| D-11 | Database | Install MySQL 8.4 LTS locally now and use it as the development DB. Automated unit tests run on SQLite through the same SQLAlchemy models so they need no server | Matches README from day one. SQLite keeps tests fast and self-contained |
+| D-12 | Product scope | Chosen from dataset research: whatever products have verified, licensed freshness labels (fresh / semi-fresh / rotten preferred) | Avoid committing to products with no usable data |
+| D-13 | Training compute | Local CPU (i5-13420H, 16 GB). MobileNetV3 transfer learning | Reproducible on the owner's machine. Revisit if training time becomes impractical |
+| D-14 | Git workflow | One feature branch per phase, merged via PR after review. No pushes without explicit permission | Shared repo owned by `amala-martin` |
+| D-15 | Python env | Project venv `.venv/` (Python 3.11) on D:, dependencies in `requirements.txt` | The global site-packages had conflicting/redundant packages (tensorflow + tensorflow_cpu), and C: has little free space |
+
+## Decided during dataset and model work (2026-11-20)
+
+| ID | Area | Decision | Alternatives considered | Reason |
+|---|---|---|---|---|
+| D-16 | Initial dataset | **FruQ-DB** (CC BY 4.0) for freshness model v1 | FruitNet, VegNet and others (not yet researched) | Only verified candidate with a 3-level grade. Downloaded and inspected (`data/DATASETS.md`) |
+| D-17 | Evaluation split | **Leave-one-item-out** over the 13 physical items recovered by clustering (`freshness/build_manifest.py`) | Random per-image split; temporal split within each item | FruQ-DB is time-lapse frames of 13 items, so a random split leaks near-duplicates. Holding out whole items measures generalisation to new produce |
+| D-18 | Freshness model v1 | Frozen ImageNet **MobileNetV3Small** + standardised logistic regression, folded into one `.keras` file | Colour histogram + LR (baseline); MobileNetV3Large + LR; full fine-tuning | Best held-out macro-F1 (0.627 vs 0.432 baseline, 0.510 Large) and fewest rotten→fresh errors (1.5%). Fine-tuning deferred: with 13 items it risks overfitting to item identity. See `reports/freshness/MODEL_CARD.md` |
+| D-19 | Class naming | Keep the dataset label `Mild` internally; display it as **Semi-Fresh** | Renaming files/labels | Keeps traceability to the source data. The mapping lives in model metadata |
+| D-20 | Product identification | Not in model v1. The user selects the product. Product names from item clustering are kept in the manifest for future work | Joint product + condition classifier | Only 13 items (11 products) with one physical example each, which is too few to train or validate product recognition credibly |
+| D-07 (update) | Freshness score | Implemented as `freshness/scoring.py` (`heuristic_expected_class_anchor_v1`). Held-out check: mean score Fresh 76.4 > Mild 55.0 > Rotten 8.3 | — | Status: Implemented, tested. Still experimental, not calibrated |
+
+## Decided during AgriFreshNET work (2026-12-04)
+
+| ID | Area | Decision | Alternatives considered | Reason |
+|---|---|---|---|---|
+| D-21 | Second dataset | Adopt **AgriFreshNET** (CC BY 4.0, Mendeley 10.17632/42m5tb7yv9.1), supplied by the team as `Processed Data` | Raw Data.zip (not downloaded) | Market/smartphone photos of 8 products with Fresh/Semi-Fresh/Rotten labels, closer to the target use than FruQ-DB's lab images |
+| D-22 | AgriFreshNET split | 5-fold StratifiedGroupKFold by **capture session** (product + class + dates ≤2 days apart). `aug_` copies are training-only. Label-conflicting duplicates are removed | Random image split | Measured: a random split gives 91.9% accuracy against 48.2% session-held-out, so a random split mostly measures session recognition |
+| D-23 | Freshness model v2 | **EfficientNet-B0** + LR trained on AgriFreshNET + FruQ-DB. Default model | MobileNetV3Small/Large, AFN-only, FruQ-only (v1) | Best macro-F1 on AgriFreshNET and lowest rotten→fresh on both datasets (4.4% / 7.4%). MobileNetV3Small (both) is better on FruQ-DB but calls 10–18% of rotten produce fresh |
+| D-24 | Product identification | Add a product head (AgriFreshNET's 8 products). The result is a **suggestion** the user confirms | User always selects product (D-20) | 98.5% session-held-out accuracy. Supersedes D-20 for those 8 products. It cannot reject unsupported produce |
+| D-25 | Shelf life | Do **not** train shelf-life regression from AgriFreshNET folder day ranges | Use the range midpoint as the target | The ranges are class-level annotations, not per-photo ages. Shelf life needs time-series data from the project's own stock |
+| D-26 | Stack conflicts with team proposal PDF | **Open, awaiting owner.** Keep MySQL + FastAPI + (planned) Streamlit until decided | PostgreSQL, React, MQTT per proposal | AGENTS.md: no silent architecture switch |

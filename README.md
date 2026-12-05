@@ -96,25 +96,71 @@ IoT-based data collection and camera integration are planned as subsequent devel
 RetailVision/
 │
 ├── data/
-│   ├── raw/
-│   └── processed/
+│   ├── raw/              # downloaded datasets (git-ignored)
+│   ├── processed/        # prepared datasets (git-ignored)
+│   └── DATASETS.md       # dataset sources, licenses and status
 │
-├── notebooks/
+├── notebooks/            # exploration and experiments
+├── models/               # trained model files (git-ignored)
 │
-├── models/
+├── freshness/            # image preprocessing, freshness model, inference
+├── pricing/              # dynamic pricing engine
+├── business/             # inventory, sales, electricity, MSME health, forecasting
+├── dashboard/            # Streamlit app
 │
-├── freshness/
+├── backend/              # FastAPI app
+│   ├── api/              # routes
+│   ├── db/               # SQLAlchemy base and sessions
+│   ├── models/           # database tables
+│   └── migrations/       # Alembic schema migrations
+├── core/                 # shared config (.env) and logging
+├── tests/                # pytest suite
 │
-├── business/
-│
-├── pricing/
-│
-├── dashboard/
-│
-├── requirements.txt
-│
+├── requirements.txt      # runtime dependencies
+├── requirements-dev.txt  # + test tools
+├── .env.example          # copy to .env
+├── PROJECT_STATUS.md     # live progress tracker
+├── DECISIONS.md          # architecture decision log
 └── README.md
 ```
+
+### Setup (Windows, Python 3.11)
+
+```powershell
+py -3.11 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+copy .env.example .env        # then set DB_PASSWORD etc.
+```
+
+**MySQL 8.4** (one-time, as administrator): `winget install Oracle.MySQL`, then create the database and user:
+
+```sql
+CREATE DATABASE retailvision CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'retailvision'@'127.0.0.1' IDENTIFIED BY '<your password>';
+GRANT ALL PRIVILEGES ON retailvision.* TO 'retailvision'@'127.0.0.1';
+```
+
+Then:
+
+```powershell
+alembic upgrade head                      # create tables
+pytest                                    # run tests (uses SQLite, no MySQL needed)
+uvicorn backend.main:app --reload         # API at http://127.0.0.1:8000/docs
+```
+
+**Freshness model** (dataset and weights are not in git; see `data/DATASETS.md`):
+
+```powershell
+# 1. FruQ-DB.zip -> data/raw/FruQ-DB/{Fresh,Mild,Rotten}
+#    AgriFreshNET Processed_Data.zip -> data/raw/AgriFreshNET/Processed Data/<24 class folders>
+python -m freshness.train evaluate --dataset agrifreshnet   # session-grouped CV -> reports/freshness/evaluation_agrifreshnet.json
+python -m freshness.train evaluate --dataset fruqdb         # leave-one-item-out -> reports/freshness/evaluation_fruqdb.json
+python -m freshness.train export effb0 --train-on agrifreshnet fruqdb --version v2   # -> models/freshness/v2/ (default)
+python -m freshness.inference photo.jpg   # condition, confidence, experimental score, suggested product
+```
+
+Current results and limitations: `reports/freshness/MODEL_CARD.md`.
 
 ## 8. Development Methodology
 

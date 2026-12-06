@@ -1,9 +1,9 @@
 # RetailVision AI — Project Status
 
-**Last verified:** 2026-12-04
-**Current phase:** Phase 3/4 — Freshness model v2 (AgriFreshNET + FruQ-DB, tested) → next: analysis API + storage
-**Branches:** `feature/phase1-foundations` (foundations), `feature/freshness-model-v1` (dataset + model v1), `feature/agrifreshnet-model-v2` (AgriFreshNET + model v2)
-**Overall progress:** ~15% (foundations + first ML component; no end-to-end flow yet)
+**Last verified:** 2026-12-06
+**Current phase:** Phase 2 (roadmap in `reports/project/IMPLEMENTATION_ROADMAP.md`) — Real Freshness Check working end to end → next: owner review, then Phase 1 model stabilisation or Phase 3 inventory
+**Branches:** `feature/phase1-foundations` (foundations), `feature/freshness-model-v1` (dataset + model v1), `feature/agrifreshnet-model-v2` (AgriFreshNET + model v2), `feature/retailvision-upload` (merge with dashboard + Phase 2, current; Phase 2 changes uncommitted)
+**Overall progress:** ~20% (foundations, freshness model, first end-to-end flow: upload → model → MySQL → dashboard)
 
 Status labels: NOT STARTED · IN PROGRESS · IMPLEMENTED · TESTED · VERIFIED · BLOCKED.
 A feature is VERIFIED only when it has been run and checked end to end.
@@ -62,17 +62,17 @@ A feature is VERIFIED only when it has been run and checked end to end.
 | 2 | Dataset research and acquisition | IN PROGRESS | FruQ-DB and **AgriFreshNET** ready for training. AgriFreshNET: 5,174 originals + 8,896 augmented copies, 101 capture sessions, 17 label-conflicting duplicates removed (`data/DATASETS.md`). Other candidates not yet researched |
 | 3 | Freshness classifier | TESTED (prototype) | **v2 (default)** = EfficientNet-B0 + LR, trained on both datasets, with a product head. Held-out acc 49.0% / macro-F1 0.498 / rotten→fresh 4.4% (AgriFreshNET sessions); 50.8% / 0.486 / 7.4% (FruQ-DB items). Product identification 98.5%. Semi-Fresh F1 ≈ 0.26. A random split would show 91.9% (session leakage). **Not validated on own shop photos** (`reports/freshness/MODEL_CARD.md`) |
 | 4 | Freshness score (0–100) | TESTED (experimental heuristic) | `freshness/scoring.py`. v2: separates rotten from the rest well (AUC 0.90 / 0.87), fresh vs semi-fresh poorly (AUC 0.75 / 0.71). Probabilities overconfident (ECE 0.42). Not calibrated |
-| 5 | Product and inventory | NOT STARTED | |
+| 5 | Product and inventory | IN PROGRESS | 8 model-supported products seeded in MySQL (prices 0.00 = not set) and listed by `GET /api/v1/products`. No inventory/batches yet |
 | 6 | Dynamic pricing engine | NOT STARTED | |
 | 7 | Sales analytics | NOT STARTED | |
 | 8 | Demand forecasting | NOT STARTED | Needs real sales history |
 | 9 | Electricity analysis | NOT STARTED | Needs real bill data |
 | 10 | MSME business health | NOT STARTED | Label availability unknown |
-| 11 | Backend (FastAPI) | IN PROGRESS | App factory + `/api/v1/health` tested. Server started and `/docs` checked manually |
+| 11 | Backend (FastAPI) | IN PROGRESS | Routes: `/api/v1/health`, `GET /api/v1/products`, `POST /api/v1/freshness/analyze`, `GET /api/v1/freshness/analyses[/{id}]`. Model loaded + warmed once at startup (lifespan); 503 if missing; 10 MB upload limit. Verified live with real model v2 + MySQL (2026-12-05) |
 | 12 | Database (MySQL) | VERIFIED (foundation) | MySQL 8.4.9 running as service `MySQL84`. DB `retailvision` (utf8mb4_unicode_ci), user `retailvision@127.0.0.1` limited to that DB. Migration at head, schema matches models (`alembic check`), CHECK constraints enforced, `/health` returns ok (2026-11-20) |
-| 13 | Dashboard (Streamlit) | NOT STARTED | |
+| 13 | Dashboard (Streamlit) | IN PROGRESS | 7 pages added by the team (mock data). **Freshness Check page is live**: real backend results, Semi-Fresh label, experimental-score/limitation notes, saved history from MySQL. All other pages are still MOCK / DEMO ONLY |
 | 14 | IoT | NOT STARTED | No hardware selected |
-| 15 | Testing | IN PROGRESS | pytest: 68 passing (config, models, health, migrations, preprocessing, scoring, dataset/splits incl. AgriFreshNET leakage checks, inference incl. real v1/v2 models) |
+| 15 | Testing | IN PROGRESS | pytest: 136 passing (2026-12-06), incl. freshness API/service/schemas, app startup without model, products + seed, dashboard response mapping, dashboard pages via Streamlit AppTest in mock and live mode. Live E2E against real model + MySQL run manually (Phase 2 report) |
 | 16 | Deployment | NOT STARTED | |
 
 ---
@@ -101,9 +101,9 @@ None.
 
 ## 6. Next milestone
 Milestone 1. Done: image → prediction → score. Remaining, in order:
-1. `freshness_analyses` table + migration; `POST /api/v1/freshness/analyze` (upload limits, product selection, stores result); `GET` history.
-2. Pricing engine v1 (pure, tested) + endpoint.
-3. Streamlit freshness page calling the API.
+1. DONE 2026-12-05: `freshness_analyses` table + migration; `POST /api/v1/freshness/analyze`; history; Streamlit freshness page calling the API (`reports/project/PHASE_2_IMPLEMENTATION_REPORT.md`).
+2. Next (owner to choose): model stabilisation (calibration, unsupported-produce handling, EXIF) or inventory/batches.
+3. Pricing engine v1 (pure, tested) + endpoint, after inventory data exists.
 
 ## 7. Audit log
 **2026-11-20 (session 2):** `AGENTS.md` added by owner (untracked) and read. Baseline re-run: 10/10 tests, migration at head, no drift, `pip check` clean.
@@ -114,3 +114,7 @@ Nothing else was implemented, partial or broken beyond what is listed in §2.
 Conflicts awaiting owner decision: PostgreSQL vs implemented MySQL, React vs planned Streamlit, MQTT/ESP32 sensors (no hardware yet),
 fruit scope (proposal: banana/apple/orange; apple is in neither dataset), 4 condition classes vs the datasets' 3.
 AgriFreshNET added and model v2 trained/evaluated (see §2 rows 2–4). Full test suite: 68 passed.
+
+**2026-12-05/06 (Phase 2):** Real Freshness Check implemented (owner-approved). MySQL migrated to `9f116c511ac8` (new table
+`freshness_analyses`; `alembic check` clean); 8 products seeded (ids 2–9). Four verification checks saved in MySQL (ids 1–4, kept).
+Full report: `reports/project/PHASE_2_IMPLEMENTATION_REPORT.md`.

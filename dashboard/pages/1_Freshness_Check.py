@@ -1,8 +1,11 @@
-"""Freshness Check page — Grade fruit/vegetable freshness and apply markdowns."""
+"""Freshness Check page: upload a produce photo, get the model's result, see saved checks.
+
+Live mode: the photo goes to POST /api/v1/freshness/analyze; the backend runs freshness model v2
+and saves the result (not the photo) in MySQL. History is read back from the backend.
+Mock mode: a random DEMO result with the same structure; nothing is saved.
+"""
 
 from __future__ import annotations
-
-from datetime import datetime
 
 import pandas as pd
 import plotly.express as px
@@ -11,6 +14,7 @@ import streamlit as st
 import api_client
 import components
 import config
+import freshness_view as fv
 
 st.set_page_config(
     page_title="Freshness Check — RetailVision",
@@ -25,23 +29,38 @@ if not components.render_login_gate():
     st.stop()
 
 st.title("Freshness Check")
-st.write("Upload or capture a photo of fresh produce to grade quality and get a smart price.")
+st.write("Upload or capture a photo of fresh produce to see its visible condition as judged by the freshness model.")
+
+if config.USE_MOCK:
+    st.warning(
+        "**Demo mode:** results on this page are randomly generated and are not saved. "
+        "Start the backend and set `RETAILVISION_USE_MOCK=false` to use the real model."
+    )
 
 products = api_client.get_products()
 fresh_products = [p for p in products if p.get("type") == "fresh"]
+supported_names = fv.supported_product_names(fresh_products)
 
+st.info(
+    f"**Product identification supports only:** {', '.join(supported_names)}. {fv.UNSUPPORTED_NOTE}"
+)
+
+NOT_SPECIFIED = "Not specified (let the model suggest)"
+options = {NOT_SPECIFIED: None}
+for p in fresh_products:
+    note = "" if fv.is_model_supported(p) else " — not supported by the model"
+    options[f"{p['name']} ({p['unit']}){note}"] = p
 if not fresh_products:
-    st.info("No fresh produce items loaded. Check backend connection or product catalogue.")
-    st.stop()
-
-prod_by_label = {f"{p['name']} ({p['unit']})": p for p in fresh_products}
-selected_label = st.selectbox("Select fresh produce item", list(prod_by_label.keys()))
-selected_product = prod_by_label[selected_label]
+    st.caption("No fresh products found in the catalogue; you can still analyse a photo without selecting one.")
+selected_label = st.selectbox("Which product is in the photo?", list(options.keys()))
+selected_product = options[selected_label]
+if selected_product is not None and not fv.is_model_supported(selected_product):
+    st.warning(f"{selected_product['name']} is not a product the model was trained on. Its result will be unreliable.")
 
 tab_upload, tab_camera = st.tabs(["Upload Image", "Use Camera"])
 with tab_upload:
     uploaded_file = st.file_uploader(
-        "Choose a produce image", type=["jpg", "jpeg", "png", "webp"], key="fresh_upload"
+        "Choose a produce image (JPEG, PNG or WEBP)", type=["jpg", "jpeg", "png", "webp"], key="fresh_upload"
     )
 with tab_camera:
     camera_file = st.camera_input("Take a photo of produce", key="fresh_camera")
@@ -53,61 +72,43 @@ if st.button("Analyse", type="primary", disabled=(active_file is None)):
         img_bytes = active_file.getvalue()
         filename = getattr(active_file, "name", "produce.jpg") or "produce.jpg"
         with st.spinner("Analysing produce freshness..."):
-            prediction = api_client.predict_freshness(img_bytes, filename, selected_product["id"])
-            pricing = api_client.get_pricing(selected_product["id"]) if prediction else None
-
-        if prediction:
-            st.session_state["last_freshness_result"] = {
-                "prediction": prediction,
-                "pricing": pricing,
-                "unit": selected_product.get("unit", "kg"),
-                "image_bytes": img_bytes,
-            }
-            history = st.session_state.setdefault("freshness_history", [])
-            history.insert(
-                0,
-                {
-                    "Checked At": components.format_date(datetime.now()),
-                    "Product": prediction.get("product_name", selected_product["name"]),
-                    "Class": prediction.get("class", "—"),
-                    "Score": prediction.get("score", 0),
-                    "Confidence": f"{int(round(float(prediction.get('confidence', 0)) * 100))}%",
-                    "Recommended Price": components.format_inr(
-                        (pricing or {}).get("recommended_price"), 2
-                    ),
-                },
+            result = api_client.predict_freshness(
+                img_bytes,
+                filename,
+                selected_product["id"] if selected_product else None,
+                mime=getattr(active_file, "type", None),
             )
-            st.session_state["freshness_history"] = history[:10]
+        if result:
+            st.session_state["last_freshness_result"] = {"view": result, "image_bytes": img_bytes}
 
 latest = st.session_state.get("last_freshness_result")
 if latest:
-    pred = latest["prediction"]
-    pricing = latest.get("pricing")
-    unit = latest.get("unit", "kg")
-
+    view = latest["view"]
     st.divider()
     col_img, col_res = st.columns([1, 2])
 
     with col_img:
-        st.image(latest["image_bytes"], caption=pred.get("product_name", "Produce"), use_container_width=True)
+        st.image(latest["image_bytes"], caption="Uploaded photo (not stored)", use_container_width=True)
 
     with col_res:
-        f_class = pred.get("class", "Unknown")
-        conf_pct = int(round(float(pred.get("confidence", 0)) * 100))
-        st.subheader(f"{pred.get('product_name', '')} — Result")
-        components.render_status_badge(f"{f_class} ({conf_pct}% confidence)", tone=components.freshness_tone(f_class))
+        title = view["product_name"] or "Unspecified product"
+        st.subheader(f"{title} — Result")
+        components.render_status_badge(view["display_condition"], tone=components.freshness_tone(view["display_condition"]))
+        st.caption(f"Top-class probability: {view['confidence'] * 100:.0f}%. {fv.CONFIDENCE_NOTE}")
+
+        if view["is_demo"]:
+            st.caption("Demo result — not saved.")
+        else:
+            st.success(f"Saved as check #{view['id']} at {view['created_at_local']} (model {view['model_version']}).")
 
         gauge_col, prob_col = st.columns(2)
         with gauge_col:
-            components.render_freshness_gauge(pred.get("score", 0))
+            st.markdown("**Experimental freshness score**")
+            components.render_freshness_gauge(view["score"])
+            st.caption(f"Band: {view['score_band']}. {fv.SCORE_NOTE}")
         with prob_col:
-            probs = pred.get("probabilities", {})
             df_prob = pd.DataFrame(
-                [
-                    {"Class": "Fresh", "Probability": float(probs.get("fresh", 0)) * 100},
-                    {"Class": "Near-expiry", "Probability": float(probs.get("near_expiry", 0)) * 100},
-                    {"Class": "Spoiled", "Probability": float(probs.get("spoiled", 0)) * 100},
-                ]
+                [{"Class": c, "Probability": view["probabilities"][c] * 100} for c in fv.DISPLAY_ORDER]
             )
             fig = px.bar(
                 df_prob,
@@ -116,29 +117,37 @@ if latest:
                 color="Class",
                 color_discrete_map={
                     "Fresh": config.COLORS["good"],
-                    "Near-expiry": config.COLORS["warning"],
-                    "Spoiled": config.COLORS["critical"],
+                    "Semi-Fresh": config.COLORS["warning"],
+                    "Rotten": config.COLORS["critical"],
                 },
-                title="Class Probabilities (%)",
+                title="Model class probabilities (%)",
                 range_y=[0, 100],
             )
             fig.update_layout(showlegend=False, height=250, margin=dict(l=10, r=10, t=40, b=10))
             st.plotly_chart(fig, use_container_width=True)
 
-        if pricing:
-            components.render_price_card(pricing, unit=unit)
-            if st.button("Apply price", type="primary", key="apply_fresh_price"):
-                applied = st.session_state.setdefault("applied_prices", {})
-                applied[pred["product_id"]] = pricing["recommended_price"]
-                st.success(
-                    f"Applied {components.format_inr(pricing['recommended_price'], 2)}/{unit} "
-                    f"for {pred.get('product_name', 'product')}."
+        if view["suggested_product"]:
+            conf = view["product_confidence"]
+            conf_txt = f" (product probability {conf * 100:.0f}%)" if conf is not None else ""
+            st.write(f"**Model's product guess:** {view['suggested_product']}{conf_txt}")
+            if fv.product_disagrees(view):
+                st.warning(
+                    f"The model's guess ({view['suggested_product']}) differs from the selected product "
+                    f"({view['product_name']}). Check the photo; if the product is unsupported, the result is unreliable."
                 )
 
+        with st.expander("Model limitations", expanded=True):
+            for item in view["limitations"]:
+                st.write(f"- {item}")
+
+        st.caption("Price recommendations are not available yet; they will be added in the pricing phase.")
+
 st.divider()
-st.subheader("Last 10 Freshness Checks")
-history_rows = st.session_state.get("freshness_history", [])
-if history_rows:
-    st.dataframe(pd.DataFrame(history_rows), use_container_width=True, hide_index=True)
-else:
-    st.caption("No checks run in this session yet. Upload or capture an image above to begin.")
+st.subheader("Saved Freshness Checks")
+history = api_client.get_freshness_history(limit=20)
+if history:
+    if not config.USE_MOCK:
+        st.caption("Read from the backend database; refresh the page to reload.")
+    st.dataframe(pd.DataFrame(fv.history_rows(history)), use_container_width=True, hide_index=True)
+elif history is not None:
+    st.caption("No saved checks yet. Upload or capture an image above to begin.")

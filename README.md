@@ -144,10 +144,32 @@ GRANT ALL PRIVILEGES ON retailvision.* TO 'retailvision'@'127.0.0.1';
 Then:
 
 ```powershell
-alembic upgrade head                      # create tables
-pytest                                    # run tests (uses SQLite, no MySQL needed)
-uvicorn backend.main:app --reload         # API at http://127.0.0.1:8000/docs
+alembic upgrade head                              # create/upgrade tables (products, freshness_analyses)
+python -m backend.db.seed_products                # dry run: shows target DB and what would be added
+python -m backend.db.seed_products --apply        # add the 8 model-supported products (idempotent)
+pytest                                            # run tests (uses SQLite, no MySQL needed)
 ```
+
+**Run the Real Freshness Check** (two PowerShell windows, both in the project folder):
+
+```powershell
+# Window 1 — backend (loads and warms up the freshness model once, ~15-20 s before "Application startup complete")
+.venv\Scripts\Activate.ps1
+uvicorn backend.main:app --host 127.0.0.1 --port 8000          # API docs: http://127.0.0.1:8000/docs
+
+# Window 2 — dashboard in live mode (talks to the backend; without the variable it runs in demo/mock mode)
+.venv\Scripts\Activate.ps1
+$env:RETAILVISION_USE_MOCK = "false"
+cd dashboard                                                    # so dashboard/.streamlit/config.toml (theme) is used
+streamlit run app.py --server.address localhost                 # http://localhost:8501, only reachable from this PC
+```
+
+In live mode only **Freshness Check** uses real data. Other pages show "Not connected yet" notes (their backend
+routes do not exist yet, so the API log shows `404 Not Found` for them; this is expected).
+
+The uploaded photo is analysed by model v2 and the result (not the photo; only its SHA-256 fingerprint and size)
+is saved in MySQL table `freshness_analyses`. Without model files in `models/freshness/v2/` the API still starts,
+but analysis returns HTTP 503. Other dashboard pages are still demo-only (no backend routes yet).
 
 **Freshness model** (dataset and weights are not in git; see `data/DATASETS.md`):
 

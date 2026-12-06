@@ -1,0 +1,106 @@
+"""Render dashboard pages with Streamlit's AppTest (no browser, no server)."""
+
+import io
+
+import pytest
+from PIL import Image
+
+from pathlib import Path
+
+DASHBOARD_DIR = Path(__file__).resolve().parent.parent / "dashboard"
+
+ALL_PAGES = ["app.py", *sorted(p.relative_to(DASHBOARD_DIR).as_posix() for p in (DASHBOARD_DIR / "pages").glob("*.py"))]
+FRESHNESS_PAGE = "pages/1_Freshness_Check.py"
+
+
+def run_page(page: str):
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(DASHBOARD_DIR / page), default_timeout=60)
+    at.session_state["logged_in"] = True
+    at.session_state["username"] = "owner"
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def png_bytes() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (120, 90), (240, 200, 20)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("page", ALL_PAGES)
+def test_every_page_renders_in_mock_mode(dashboard, page):
+    run_page(page)
+
+
+def test_freshness_page_mock_mode_is_labelled_demo(dashboard):
+    at = run_page(FRESHNESS_PAGE)
+    assert any("Demo mode" in w.value for w in at.warning)
+    assert any("Product identification supports only" in i.value for i in at.info)
+    assert not at.error
+
+
+def test_freshness_page_live_shows_saved_history(dashboard, live_backend, seeded_products):
+    # Two checks saved through the real API, then the page is opened (= a browser refresh).
+    for _ in range(2):
+        assert dashboard.api_client.predict_freshness(png_bytes(), "p.png", seeded_products["Banana"]) is not None
+    at = run_page(FRESHNESS_PAGE)
+    assert not at.error, [e.value for e in at.error]
+    assert not any("Demo mode" in w.value for w in at.warning)
+    table = at.dataframe[0].value
+    assert len(table) == 2
+    assert set(table["Condition"]) == {"Semi-Fresh"}
+    assert set(table["Selected product"]) == {"Banana"}
+    options = at.selectbox[0].options
+    assert "Banana (kg)" in options and len(options) == 9  # "Not specified" + 8 products
+
+
+def test_freshness_page_live_backend_down_shows_error(dashboard, monkeypatch):
+    monkeypatch.setattr(dashboard.config, "USE_MOCK", False)
+    monkeypatch.setattr(dashboard.config, "API_BASE_URL", "http://127.0.0.1:1")  # nothing listens here
+    at = run_page(FRESHNESS_PAGE)
+    assert any("Could not connect" in e.value for e in at.error)
+
+
+def upload_and_analyse(at, product_label: str):
+    at.selectbox[0].select(product_label).run()
+    at.file_uploader[0].upload("photo.png", png_bytes(), "image/png").run()
+    next(b for b in at.button if b.label == "Analyse").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def test_freshness_page_live_upload_saves_and_displays(dashboard, live_backend, db_session, seeded_products):
+    from backend.models import FreshnessAnalysis
+
+    at = upload_and_analyse(run_page(FRESHNESS_PAGE), "Tomato (kg)")
+    assert not at.error, [e.value for e in at.error]
+    assert any(s.value.startswith("Saved as check #") for s in at.success)
+    assert any("Semi-Fresh" in m.value for m in at.markdown)            # badge uses the display label
+    assert not any("Near-expiry" in m.value for m in at.markdown)
+    assert any("Experimental score" in c.value for c in at.caption)
+    assert any("not the chance that the prediction is correct" in c.value for c in at.caption)
+    assert any("differs from the selected product" in w.value for w in at.warning)  # stub guesses Orange
+    assert db_session.query(FreshnessAnalysis).count() == 1
+    assert len(at.dataframe[0].value) == 1
+
+
+def test_freshness_page_mock_upload_is_demo_and_not_saved(dashboard, db_session):
+    from backend.models import FreshnessAnalysis
+
+    at = upload_and_analyse(run_page(FRESHNESS_PAGE), "Tomato (kg)")
+    assert any("Demo result" in c.value for c in at.caption)
+    assert not any(s.value.startswith("Saved as check") for s in at.success)
+    assert db_session.query(FreshnessAnalysis).count() == 0
+    assert len(at.dataframe[0].value) == 1
+
+
+def test_overview_live_shows_not_connected_notes_not_errors(dashboard, live_backend):
+    """Live mode with backend running: routes that are not built yet are a calm note, not a red error."""
+    at = run_page("app.py")
+    assert not at.error, [e.value for e in at.error]
+    notes = [c.value for c in at.caption if c.value.startswith("Not connected yet")]
+    assert len(notes) == 5  # sales analytics, inventory, batches, alerts, business health
+    assert any("Only **Freshness Check** is connected" in c.value for c in at.sidebar.caption)

@@ -15,8 +15,14 @@ else:
 # Base URL of the FastAPI backend (127.0.0.1 avoids IPv6 localhost fallback delay on Windows)
 API_BASE_URL = os.getenv("RETAILVISION_API_URL", "http://127.0.0.1:8000").rstrip("/")
 
+# Path prefix of all backend routes (FastAPI mounts its routers under /api/v1)
+API_PREFIX = os.getenv("RETAILVISION_API_PREFIX", "/api/v1").rstrip("/")
+
 # Request timeout (seconds) for live API calls
 API_TIMEOUT_SECONDS = 3
+
+# Image analysis needs longer: upload + inference (the model itself is preloaded when the backend starts)
+ANALYSE_TIMEOUT_SECONDS = int(os.getenv("RETAILVISION_ANALYSE_TIMEOUT", "60"))
 
 # Demo shop login credentials (single store owner / staff login for MSME shop)
 LOGIN_CREDENTIALS = {

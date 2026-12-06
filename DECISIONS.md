@@ -54,3 +54,14 @@ Each entry records what was decided, why, and its status
 | D-24 | Product identification | Add a product head (AgriFreshNET's 8 products). The result is a **suggestion** the user confirms | User always selects product (D-20) | 98.5% session-held-out accuracy. Supersedes D-20 for those 8 products. It cannot reject unsupported produce |
 | D-25 | Shelf life | Do **not** train shelf-life regression from AgriFreshNET folder day ranges | Use the range midpoint as the target | The ranges are class-level annotations, not per-photo ages. Shelf life needs time-series data from the project's own stock |
 | D-26 | Stack conflicts with team proposal PDF | **Open, awaiting owner.** Keep MySQL + FastAPI + (planned) Streamlit until decided | PostgreSQL, React, MQTT per proposal | AGENTS.md: no silent architecture switch |
+
+## Phase 2 — Real Freshness Check (approved by owner 2026-12-05)
+
+| ID | Area | Decision | Alternatives considered | Reason |
+|---|---|---|---|---|
+| D-27 | Freshness API contract | `POST /api/v1/freshness/analyze` (multipart image + optional product_id) → 201 with model classes Fresh/Mild/Rotten, `display_condition`, probabilities, `freshness_score` (experimental), suggested product, limitations; `GET /api/v1/freshness/analyses[/{id}]`; `GET /api/v1/products` | Dashboard's original `/freshness/predict` contract (Near-expiry/Spoiled) | Owner-approved plan §8. "Near-expiry" implied a time estimate the model does not make |
+| D-28 | Image privacy | Uploaded photos are **not stored**; only SHA-256, byte size and prediction metadata | Store images on disk | Owner decision; less privacy risk and disk use |
+| D-29 | Table design | `freshness_analyses` with probabilities as DECIMAL columns, column `predicted_condition` (`condition` is reserved in MySQL), naive-UTC `created_at` set by the app, nullable FK to products | JSON column; server-side `now()` | Same behaviour on MySQL and SQLite tests; MySQL `now()` is local time while SQLite's is UTC |
+| D-30 | Model lifecycle | Load + warm the predictor once in the FastAPI lifespan; API starts without a model and returns 503 | Lazy load on first request | First request would take ~18 s and exceed client timeouts |
+| D-31 | Product seed | 8 model-v2 products, idempotent, dry-run by default, never updates/deletes, reports conflicts; prices 0.00 = "not set" because the schema requires prices | Nullable prices (schema change) | Owner approved adding the 8 products only; real prices must be set before pricing uses them |
+| D-32 | Dashboard mapping | One pure module `dashboard/freshness_view.py` maps live and mock responses to the page; mock results are labelled DEMO and not saved; API prefix `/api/v1` for all dashboard calls; 60 s analysis timeout | Mapping inside each page | Single tested place for label/field rules |

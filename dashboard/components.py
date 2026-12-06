@@ -182,7 +182,7 @@ def freshness_tone(freshness_class: str) -> str:
     normalized = (freshness_class or "").strip().lower()
     if normalized == "fresh":
         return "good"
-    if normalized in ("near-expiry", "near_expiry"):
+    if normalized in ("near-expiry", "near_expiry", "semi-fresh", "mild"):
         return "warning"
     return "critical"
 
@@ -277,6 +277,12 @@ def render_sidebar() -> None:
         st.caption("AI Store Assistant for Grocery MSMEs")
         mode_label = "Mock Data Mode" if config.USE_MOCK else f"Live API ({config.API_BASE_URL})"
         st.info(mode_label)
+        if not config.USE_MOCK:
+            st.caption(
+                "Only **Freshness Check** is connected to the backend so far. Other pages stay empty in "
+                "live mode until their backend is built; start the dashboard without "
+                "`RETAILVISION_USE_MOCK=false` to preview them with demo data."
+            )
 
         if st.session_state.get("logged_in"):
             user = st.session_state.get("username", "staff")

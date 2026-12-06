@@ -1,0 +1,190 @@
+"""Freshness check workflow: validate upload -> model inference -> save metadata -> response.
+
+The model is loaded once at startup (see backend.main lifespan). If it cannot be loaded the
+API still starts and analysis requests fail with HTTP 503. Uploaded images are never stored:
+only their SHA-256 fingerprint, byte size and the prediction are saved.
+"""
+
+import hashlib
+import io
+import logging
+import threading
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.models import FreshnessAnalysis, Product
+from backend.schemas.freshness import FreshnessAnalysisOut, Probabilities
+from freshness.inference import DEFAULT_MODEL_VERSION, GENERAL_LIMITATIONS, FreshnessPredictor
+from freshness.preprocessing import ImageValidationError
+from freshness.scoring import score_band
+
+logger = logging.getLogger(__name__)
+
+DISPLAY_NAMES = {"Fresh": "Fresh", "Mild": "Semi-Fresh", "Rotten": "Rotten"}
+FRESH_CATEGORIES = {"fruit", "vegetable"}
+MODEL_UNAVAILABLE_DETAIL = (
+    "The freshness model is not available on the server, so images cannot be analysed right now. "
+    "Ask the administrator to install the model files (see reports/freshness/MODEL_CARD.md) and restart the API."
+)
+
+
+class AnalysisError(Exception):
+    """A request problem with a safe, user-facing message and an HTTP status."""
+
+    def __init__(self, status_code: int, detail: str):
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+@dataclass
+class ModelState:
+    """Holds the single predictor shared by all requests."""
+
+    predictor: FreshnessPredictor | None = None
+    load_error: str | None = None
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    @property
+    def available(self) -> bool:
+        return self.predictor is not None
+
+
+def _warmup_image() -> bytes:
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (224, 224), "white").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def load_default_predictor() -> FreshnessPredictor:
+    """Load the default model version and run one warm-up prediction (first call is slow)."""
+    from core.config import get_settings
+
+    predictor = FreshnessPredictor(get_settings().models_dir / "freshness" / DEFAULT_MODEL_VERSION)
+    predictor.predict(_warmup_image())
+    return predictor
+
+
+def load_model_state(loader) -> ModelState:
+    try:
+        predictor = loader()
+    except Exception as exc:  # missing files, corrupt model, TF errors: the API must still start
+        logger.error("Freshness model unavailable: %s", exc)
+        return ModelState(load_error=str(exc))
+    logger.info("Freshness model %s ready", predictor.version)
+    return ModelState(predictor=predictor)
+
+
+# --------------------------------------------------------------------------- analysis
+
+def analyze_image(db: Session, state: ModelState, data: bytes, product_id: int | None,
+                  max_bytes: int) -> FreshnessAnalysisOut:
+    """Run one freshness check and save it. Raises AnalysisError; nothing is saved on failure."""
+    if len(data) > max_bytes:
+        raise AnalysisError(413, f"Image is larger than the {max_bytes // (1024 * 1024)} MB upload limit.")
+    if not data:
+        raise AnalysisError(422, "The uploaded file is empty.")
+    product = None
+    if product_id is not None:
+        product = db.get(Product, product_id)
+        if product is None:
+            raise AnalysisError(404, f"Product {product_id} does not exist.")
+    if not state.available:
+        raise AnalysisError(503, MODEL_UNAVAILABLE_DETAIL)
+
+    try:
+        with state.lock:  # one inference at a time; Keras predict is not guaranteed thread-safe
+            result = state.predictor.predict(data)
+    except ImageValidationError as exc:
+        raise AnalysisError(422, str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Freshness inference failed")
+        raise AnalysisError(500, "The image could not be analysed because of a server error.") from exc
+
+    probs = result.probabilities
+    row = FreshnessAnalysis(
+        product_id=product.id if product else None,
+        model_version=result.model_version,
+        predicted_condition=result.condition,
+        confidence=Decimal(str(result.confidence)),
+        prob_fresh=Decimal(str(probs["Fresh"])),
+        prob_mild=Decimal(str(probs["Mild"])),
+        prob_rotten=Decimal(str(probs["Rotten"])),
+        freshness_score=Decimal(str(result.freshness_score)),
+        score_method=result.score_method,
+        suggested_product=result.suggested_product,
+        product_confidence=None if result.product_confidence is None else Decimal(str(result.product_confidence)),
+        image_sha256=hashlib.sha256(data).hexdigest(),
+        image_size_bytes=len(data),
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    logger.info("Saved freshness analysis %s (%s, %d bytes)", row.id, row.predicted_condition, row.image_size_bytes)
+    return to_schema(row, state)
+
+
+def list_analyses(db: Session, state: ModelState, limit: int) -> list[FreshnessAnalysisOut]:
+    rows = db.scalars(
+        select(FreshnessAnalysis).order_by(FreshnessAnalysis.created_at.desc(), FreshnessAnalysis.id.desc()).limit(limit)
+    ).unique()
+    return [to_schema(r, state) for r in rows]
+
+
+def get_analysis(db: Session, state: ModelState, analysis_id: int) -> FreshnessAnalysisOut:
+    row = db.get(FreshnessAnalysis, analysis_id)
+    if row is None:
+        raise AnalysisError(404, f"Freshness analysis {analysis_id} does not exist.")
+    return to_schema(row, state)
+
+
+def to_schema(row: FreshnessAnalysis, state: ModelState) -> FreshnessAnalysisOut:
+    score = float(row.freshness_score)
+    # Limitations come from the model that made the prediction when it is still loaded.
+    if state.predictor is not None and state.predictor.version == row.model_version:
+        limitations = list(state.predictor.limitations)
+    else:
+        limitations = list(GENERAL_LIMITATIONS)
+    return FreshnessAnalysisOut(
+        id=row.id,
+        created_at=row.created_at,
+        product_id=row.product_id,
+        product_name=row.product.name if row.product else None,
+        condition=row.predicted_condition,
+        display_condition=DISPLAY_NAMES[row.predicted_condition],
+        confidence=float(row.confidence),
+        probabilities=Probabilities(Fresh=float(row.prob_fresh), Mild=float(row.prob_mild), Rotten=float(row.prob_rotten)),
+        freshness_score=score,
+        score_band=score_band(score),
+        score_method=row.score_method,
+        model_version=row.model_version,
+        suggested_product=row.suggested_product,
+        product_confidence=None if row.product_confidence is None else float(row.product_confidence),
+        image_sha256=row.image_sha256,
+        image_size_bytes=row.image_size_bytes,
+        limitations=limitations,
+    )
+
+
+# --------------------------------------------------------------------------- products
+
+def list_products(db: Session, state: ModelState) -> list[dict]:
+    supported = {p.lower() for p in (state.predictor.product_names or [])} if state.available else None
+    products = db.scalars(select(Product).where(Product.is_active.is_(True)).order_by(Product.name))
+    return [
+        {
+            "id": p.id,
+            "name": p.name,
+            "category": p.category,
+            "unit": p.unit,
+            "type": "fresh" if p.category.lower() in FRESH_CATEGORIES else "packaged",
+            "is_active": p.is_active,
+            "model_supported": None if supported is None else p.name.lower() in supported,
+        }
+        for p in products
+    ]

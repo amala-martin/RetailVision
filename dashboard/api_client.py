@@ -14,7 +14,35 @@ import requests
 import streamlit as st
 
 import config
+import freshness_view
 import mock_data
+
+
+def _url(path: str) -> str:
+    """Full backend URL: base + /api/v1 prefix + path."""
+    return f"{config.API_BASE_URL}{config.API_PREFIX}{path}"
+
+
+def _backend_detail(exc: requests.exceptions.HTTPError) -> str | None:
+    """The backend's own error message (FastAPI `detail`), if it sent a readable one."""
+    try:
+        detail = exc.response.json().get("detail") if exc.response is not None else None
+    except ValueError:
+        return None
+    return detail if isinstance(detail, str) else None
+
+
+def _is_missing_route(exc: Exception) -> bool:
+    """True when the backend has no such route at all (FastAPI's generic 404 "Not Found").
+
+    A 404 with a specific message (e.g. "Product 999 does not exist.") is a real error and is not matched.
+    """
+    return (
+        isinstance(exc, requests.exceptions.HTTPError)
+        and exc.response is not None
+        and exc.response.status_code == 404
+        and _backend_detail(exc) == "Not Found"
+    )
 
 
 def _friendly_error(action: str, exc: Exception) -> None:
@@ -27,29 +55,34 @@ def _friendly_error(action: str, exc: Exception) -> None:
         )
     elif isinstance(exc, requests.exceptions.Timeout):
         st.error(f"Request timed out while {action}. Please try again in a moment.")
+    elif _is_missing_route(exc):
+        # The backend is running but this feature has no API yet (only some phases are built).
+        # This is expected, not a failure, so it is shown as a quiet note instead of an error.
+        st.caption(f"Not connected yet: {action} has no backend in this version.")
     elif isinstance(exc, requests.exceptions.HTTPError):
         status = exc.response.status_code if exc.response is not None else "unknown"
-        st.error(f"Backend returned HTTP {status} while {action}.")
+        detail = _backend_detail(exc)
+        st.error(f"Backend returned HTTP {status} while {action}." + (f" {detail}" if detail else ""))
     else:
         st.error(f"Something went wrong while {action}: {exc}")
 
 
 def _get_json(path: str, params: dict[str, Any] | None = None) -> Any:
-    url = f"{config.API_BASE_URL}{path}"
+    url = _url(path)
     resp = requests.get(url, params=params, timeout=config.API_TIMEOUT_SECONDS)
     resp.raise_for_status()
     return resp.json()
 
 
 def _post_json(path: str, payload: dict[str, Any] | None = None) -> Any:
-    url = f"{config.API_BASE_URL}{path}"
+    url = _url(path)
     resp = requests.post(url, json=payload or {}, timeout=config.API_TIMEOUT_SECONDS)
     resp.raise_for_status()
     return resp.json()
 
 
 def _put_json(path: str, payload: dict[str, Any]) -> Any:
-    url = f"{config.API_BASE_URL}{path}"
+    url = _url(path)
     resp = requests.put(url, json=payload, timeout=config.API_TIMEOUT_SECONDS)
     resp.raise_for_status()
     return resp.json()
@@ -147,24 +180,56 @@ def _cached_get_unregistered_rfid(use_mock: bool, base_url: str) -> list[dict[st
 # Public endpoint functions (one per API contract endpoint)
 # ---------------------------------------------------------------------------
 
+def _image_mime(filename: str, mime: str | None) -> str:
+    if mime and mime.startswith("image/"):
+        return mime
+    ext = (filename or "").rsplit(".", 1)[-1].lower()
+    return {"png": "image/png", "webp": "image/webp"}.get(ext, "image/jpeg")
+
+
 def predict_freshness(
-    image_bytes: bytes, filename: str, product_id: int
+    image_bytes: bytes, filename: str, product_id: int | None, mime: str | None = None
 ) -> dict[str, Any] | None:
-    """POST /freshness/predict (multipart image, product_id)."""
+    """POST /freshness/analyze (multipart image, optional product_id).
+
+    Returns the page view model from freshness_view.map_freshness_response (same shape in mock
+    and live mode), or None after showing an error.
+    """
     try:
         if config.USE_MOCK:
-            result = mock_data.mock_predict_freshness(product_id)
+            raw = mock_data.mock_predict_freshness(product_id, image_bytes)
         else:
-            url = f"{config.API_BASE_URL}/freshness/predict"
-            files = {"image": (filename, image_bytes, "image/jpeg")}
-            data = {"product_id": str(int(product_id))}
-            resp = requests.post(url, files=files, data=data, timeout=config.API_TIMEOUT_SECONDS)
+            files = {"image": (filename, image_bytes, _image_mime(filename, mime))}
+            data = {"product_id": str(int(product_id))} if product_id is not None else {}
+            resp = requests.post(
+                _url("/freshness/analyze"), files=files, data=data, timeout=config.ANALYSE_TIMEOUT_SECONDS
+            )
             resp.raise_for_status()
-            result = resp.json()
+            raw = resp.json()
         st.cache_data.clear()
-        return result
+        return freshness_view.map_freshness_response(raw)
     except Exception as exc:
         _friendly_error("analysing produce freshness", exc)
+        return None
+
+
+def get_freshness_history(limit: int = 20) -> list[dict[str, Any]] | None:
+    """GET /freshness/analyses?limit= (saved checks, newest first), as page view models.
+
+    Not cached, so a page refresh always shows what is stored. Returns None after showing an error.
+    """
+    try:
+        if config.USE_MOCK:
+            raws = mock_data.mock_get_freshness_history(limit)
+        else:
+            resp = requests.get(
+                _url("/freshness/analyses"), params={"limit": int(limit)}, timeout=config.API_TIMEOUT_SECONDS
+            )
+            resp.raise_for_status()
+            raws = resp.json()
+        return [freshness_view.map_freshness_response(r) for r in raws]
+    except Exception as exc:
+        _friendly_error("loading saved freshness checks", exc)
         return None
 
 
@@ -182,7 +247,7 @@ def scan_expiry(image_bytes: bytes, filename: str) -> dict[str, Any] | None:
     try:
         if config.USE_MOCK:
             return mock_data.mock_scan_expiry()
-        url = f"{config.API_BASE_URL}/expiry/scan"
+        url = _url("/expiry/scan")
         files = {"image": (filename, image_bytes, "image/jpeg")}
         resp = requests.post(url, files=files, timeout=config.API_TIMEOUT_SECONDS)
         resp.raise_for_status()

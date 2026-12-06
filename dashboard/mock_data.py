@@ -7,8 +7,9 @@ adding expenses, registering RFID tags) persist across pages during a session.
 
 from __future__ import annotations
 
+import hashlib
 import random
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 # Fixed seed for reproducible initial datasets and mock inference sequences
@@ -363,6 +364,7 @@ def reset_mock_state() -> None:
     _freshness_rng = random.Random(_FRESHNESS_SEED)
     _scan_rng = random.Random(_SCAN_SEED)
     _scan_counter = 0
+    _freshness_history.clear()
 
 
 def _get_product(product_id: int) -> dict[str, Any]:
@@ -442,71 +444,63 @@ def mock_create_batch(
     return dict(batch)
 
 
-def mock_predict_freshness(product_id: int) -> dict[str, Any]:
-    """Return plausible freshness grading with Near-expiry most common."""
-    prod = _get_product(product_id)
-    # Weights favor Near-expiry (55%), Fresh (30%), Spoiled (15%)
-    roll = _freshness_rng.random()
-    if roll < 0.55:
-        label = "Near-expiry"
-        score = _freshness_rng.randint(45, 72)
-        p_near = round(_freshness_rng.uniform(0.58, 0.84), 2)
-        p_fresh = round(_freshness_rng.uniform(0.08, 1.0 - p_near - 0.05), 2)
-        p_spoil = round(max(0.01, 1.0 - p_near - p_fresh), 2)
-        confidence = p_near
-    elif roll < 0.85:
-        label = "Fresh"
-        score = _freshness_rng.randint(76, 96)
-        p_fresh = round(_freshness_rng.uniform(0.70, 0.94), 2)
-        p_near = round(_freshness_rng.uniform(0.04, 1.0 - p_fresh - 0.01), 2)
-        p_spoil = round(max(0.01, 1.0 - p_fresh - p_near), 2)
-        confidence = p_fresh
-    else:
-        label = "Spoiled"
-        score = _freshness_rng.randint(10, 35)
-        p_spoil = round(_freshness_rng.uniform(0.65, 0.92), 2)
-        p_near = round(_freshness_rng.uniform(0.05, 1.0 - p_spoil - 0.01), 2)
-        p_fresh = round(max(0.01, 1.0 - p_spoil - p_near), 2)
-        confidence = p_spoil
+# Demo freshness checks (same JSON shape as POST /api/v1/freshness/analyze). In-memory only.
+_DEMO_MODEL_PRODUCTS = ("Banana", "Bitter melon", "Cucumber", "Eggplant", "Orange", "Papaya", "Pineapple", "Tomato")
+_freshness_history: list[dict[str, Any]] = []
 
-    # Sync latest freshness score/class into inventory and pricing recommendation
-    for inv in _STATE["inventory"]:
-        if inv["product_id"] == int(product_id):
-            inv["last_freshness_score"] = score
-            inv["last_freshness_class"] = label
-            inv["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-            break
 
-    base = prod["base_price"]
-    if label == "Fresh":
-        disc = 0
-        reason = "Produce looks fresh with high shelf life; sell at regular price."
-    elif label == "Near-expiry":
-        disc = 25 if score >= 55 else 35
-        reason = f"Freshness score {score}/100 (Near-expiry); {disc}% markdown speeds same-day clearance."
-    else:
-        disc = 60
-        reason = f"Spoiled stock detected (score {score}/100); remove damaged units or salvage at {disc}% off."
+def _demo_score_band(score: float) -> str:
+    # Same bands as freshness/scoring.py (kept in sync by hand; demo only).
+    for lower, label in ((90, "Very high"), (75, "High"), (50, "Moderate"), (25, "Low")):
+        if score >= lower:
+            return label
+    return "Very poor"
 
-    _STATE["pricing_overrides"][int(product_id)] = {
-        "base_price": base,
-        "recommended_price": round(base * (1 - disc / 100.0), 2),
-        "discount_pct": disc,
-        "reason": reason,
+
+def mock_predict_freshness(product_id: int | None, image_bytes: bytes = b"") -> dict[str, Any]:
+    """DEMO ONLY: random result in the real API's response structure. Not a model prediction.
+
+    Does not update mock inventory or pricing: price recommendations are a later phase.
+    """
+    prod = _get_product(product_id) if product_id is not None else None
+    weights = [_freshness_rng.random() + 0.05 for _ in range(3)]
+    top = _freshness_rng.randrange(3)
+    weights[top] += 1.5
+    total = sum(weights)
+    p_fresh, p_mild = round(weights[0] / total, 4), round(weights[1] / total, 4)
+    p_rotten = round(1.0 - p_fresh - p_mild, 4)
+    probs = {"Fresh": p_fresh, "Mild": p_mild, "Rotten": p_rotten}
+    condition = max(probs, key=probs.get)
+    score = round(100 * p_fresh + 50 * p_mild, 1)
+
+    record = {
+        "id": len(_freshness_history) + 1,
+        "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "product_id": prod["id"] if prod else None,
+        "product_name": prod["name"] if prod else None,
+        "condition": condition,
+        "display_condition": {"Fresh": "Fresh", "Mild": "Semi-Fresh", "Rotten": "Rotten"}[condition],
+        "confidence": probs[condition],
+        "probabilities": probs,
+        "freshness_score": score,
+        "score_band": _demo_score_band(score),
+        "score_method": "heuristic_expected_class_anchor_v1",
+        "model_version": "demo-mock",
+        "suggested_product": _freshness_rng.choice(_DEMO_MODEL_PRODUCTS),
+        "product_confidence": round(_freshness_rng.uniform(0.3, 0.99), 4),
+        "image_sha256": hashlib.sha256(image_bytes).hexdigest(),
+        "image_size_bytes": len(image_bytes) or 1,
+        "limitations": [
+            "DEMO MODE: this result is randomly generated. It is not a model prediction and is not saved to the database.",
+        ],
     }
+    _freshness_history.insert(0, record)
+    return dict(record)
 
-    return {
-        "product_id": int(product_id),
-        "product_name": prod["name"],
-        "class": label,
-        "confidence": confidence,
-        "score": score,
-        "probabilities": {
-            "fresh": p_fresh,
-            "near_expiry": p_near,
-            "spoiled": p_spoil,
-        },
-    }
+
+def mock_get_freshness_history(limit: int = 20) -> list[dict[str, Any]]:
+    """DEMO ONLY: checks made in this dashboard process, newest first."""
+    return [dict(r) for r in _freshness_history[: int(limit)]]
 
 
 def mock_get_pricing(product_id: int) -> dict[str, Any]:

@@ -1,5 +1,6 @@
 """ORM models. Import every model here so Alembic autogenerate can see it."""
 
+from backend.models.freshness_analysis import FreshnessAnalysis
 from backend.models.product import Product
 
-__all__ = ["Product"]
+__all__ = ["FreshnessAnalysis", "Product"]

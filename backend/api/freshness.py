@@ -15,8 +15,9 @@ router = APIRouter(prefix="/freshness", tags=["freshness"])
 ERRORS = {
     404: {"description": "Unknown product or analysis"},
     413: {"description": "Image larger than the upload limit"},
-    422: {"description": "File is not a valid JPEG/PNG/WEBP image (or invalid form fields)"},
-    503: {"description": "Freshness model not available on the server"},
+    422: {"description": "Not a valid JPEG/PNG/WEBP image, invalid form fields, or the photo is not recognised as a "
+                         "supported product (detail starts with 'Unsupported or unrecognised product.')"},
+    503: {"description": "Freshness model or database not available on the server"},
 }
 
 

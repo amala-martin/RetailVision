@@ -59,6 +59,11 @@ def _friendly_error(action: str, exc: Exception) -> None:
         # The backend is running but this feature has no API yet (only some phases are built).
         # This is expected, not a failure, so it is shown as a quiet note instead of an error.
         st.caption(f"Not connected yet: {action} has no backend in this version.")
+    elif isinstance(exc, requests.exceptions.HTTPError) and (_backend_detail(exc) or "").startswith(
+        freshness_view.UNSUPPORTED_PREFIX
+    ):
+        # The model declined the photo: an expected outcome for the user to act on, not a server fault.
+        st.warning(_backend_detail(exc))
     elif isinstance(exc, requests.exceptions.HTTPError):
         status = exc.response.status_code if exc.response is not None else "unknown"
         detail = _backend_detail(exc)

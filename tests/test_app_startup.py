@@ -44,3 +44,20 @@ def test_loader_called_once_at_startup(make_api_client, stub_predictor):
     for _ in range(3):
         client.post("/api/v1/freshness/analyze", files={"image": ("a.png", png_bytes(), "image/png")})
     assert calls == [1]
+
+
+def test_corrupted_model_file_api_still_starts(make_api_client, tmp_path):
+    """A damaged model.keras (e.g. interrupted copy) must give 503, not crash the server."""
+    import json
+
+    from freshness import CLASS_NAMES
+    from freshness.inference import FreshnessPredictor
+
+    model_dir = tmp_path / "v3"
+    model_dir.mkdir()
+    (model_dir / "model.keras").write_bytes(b"this is not a keras archive")
+    (model_dir / "metadata.json").write_text(json.dumps({"version": "v3", "class_names": list(CLASS_NAMES)}))
+    client = make_api_client(lambda: FreshnessPredictor(model_dir))
+    resp = client.post("/api/v1/freshness/analyze", files={"image": ("a.png", png_bytes(), "image/png")})
+    assert resp.status_code == 503
+    assert client.get("/api/v1/health").json()["freshness_model"] == "unavailable"

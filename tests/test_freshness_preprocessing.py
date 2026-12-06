@@ -60,3 +60,22 @@ def test_model_input_is_letterboxed_square():
     assert tuple(arr[0, IMAGE_SIZE[1] // 2]) == (255.0, 255.0, 255.0)
     assert arr[IMAGE_SIZE[0] // 2, IMAGE_SIZE[1] // 2, 0] > 150
     assert arr[IMAGE_SIZE[0] // 2, IMAGE_SIZE[1] // 2, 1] < 100
+
+
+def test_exif_orientation_is_applied():
+    # A 200x100 photo tagged "rotate 90" (Orientation 6) is shown upright as 100x200.
+    buf = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    Image.new("RGB", (200, 100), (200, 30, 30)).save(buf, format="JPEG", exif=exif)
+    assert load_image(buf.getvalue()).size == (100, 200)
+    assert load_image(image_bytes(size=(200, 100))).size == (200, 100)  # untagged images unchanged
+
+
+def test_rejects_too_many_pixels(monkeypatch):
+    # Decompression-bomb guard: checked from the header, before pixels are decoded.
+    import freshness.preprocessing as pre
+
+    monkeypatch.setattr(pre, "MAX_PIXELS", 10_000)
+    with pytest.raises(ImageValidationError, match="too large"):
+        load_image(image_bytes(size=(200, 100)))

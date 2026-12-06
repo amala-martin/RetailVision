@@ -8,7 +8,7 @@ import io
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from freshness import IMAGE_SIZE
 
@@ -40,7 +40,9 @@ def load_image(source: bytes | str | Path) -> Image.Image:
             raise ImageValidationError(f"Image is too small; minimum side is {MIN_SIDE_PX}px.")
         fp = io.BytesIO(source) if isinstance(source, bytes) else source
         with Image.open(fp) as img:  # verify() invalidates the image, so reopen
-            return img.convert("RGB")
+            # Phone photos are often stored sideways with an EXIF "Orientation" tag; apply it so the
+            # model sees the photo upright, as the user does. (Training images carry no such tag.)
+            return ImageOps.exif_transpose(img).convert("RGB")
     except ImageValidationError:
         raise
     except (UnidentifiedImageError, OSError, SyntaxError) as exc:

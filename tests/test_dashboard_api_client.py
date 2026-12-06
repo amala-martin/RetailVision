@@ -132,3 +132,15 @@ def test_live_products_from_backend(dashboard, live_backend, seeded_products):
     products = dashboard.api_client.get_products()
     fresh = [p for p in products if p["type"] == "fresh"]
     assert len(fresh) == 8 and all(p["model_supported"] for p in fresh)
+
+
+def test_live_unsupported_photo_is_a_warning_not_an_error(dashboard, live_backend, stub_predictor,
+                                                           db_session, monkeypatch):
+    monkeypatch.setattr(stub_predictor, "min_product_probability", 0.95)  # stub's Orange guess (~0.89) fails
+    warnings, errors = [], []
+    monkeypatch.setattr(dashboard.api_client.st, "warning", lambda msg: warnings.append(msg))
+    monkeypatch.setattr(dashboard.api_client.st, "error", lambda msg: errors.append(msg))
+    assert dashboard.api_client.predict_freshness(png_bytes(), "mango.png", None) is None
+    assert not errors
+    assert warnings[-1].startswith("Unsupported or unrecognised product.") and "nothing was saved" in warnings[-1]
+    assert db_session.query(FreshnessAnalysis).count() == 0

@@ -104,3 +104,16 @@ def test_overview_live_shows_not_connected_notes_not_errors(dashboard, live_back
     notes = [c.value for c in at.caption if c.value.startswith("Not connected yet")]
     assert len(notes) == 5  # sales analytics, inventory, batches, alerts, business health
     assert any("Only **Freshness Check** is connected" in c.value for c in at.sidebar.caption)
+
+
+def test_freshness_page_live_unsupported_photo_warns_and_saves_nothing(dashboard, live_backend, db_session, seeded_products,
+                                                                       stub_predictor, monkeypatch):
+    from backend.models import FreshnessAnalysis
+
+    monkeypatch.setattr(stub_predictor, "min_product_probability", 0.95)  # stub's Orange guess (~0.89) fails
+    at = upload_and_analyse(run_page(FRESHNESS_PAGE), "Tomato (kg)")
+    assert not at.error, [e.value for e in at.error]
+    assert any(w.value.startswith("Unsupported or unrecognised product.") for w in at.warning)
+    assert not any(s.value.startswith("Saved as check #") for s in at.success)
+    assert db_session.query(FreshnessAnalysis).count() == 0
+

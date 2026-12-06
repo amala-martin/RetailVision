@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.models import FreshnessAnalysis, Product
@@ -28,6 +29,14 @@ FRESH_CATEGORIES = {"fruit", "vegetable"}
 MODEL_UNAVAILABLE_DETAIL = (
     "The freshness model is not available on the server, so images cannot be analysed right now. "
     "Ask the administrator to install the model files (see reports/freshness/MODEL_CARD.md) and restart the API."
+)
+
+UNSUPPORTED_PREFIX = "Unsupported or unrecognised product."
+UNSUPPORTED_DETAIL = (
+    f"{UNSUPPORTED_PREFIX} The photo does not look clearly like one of the supported products "
+    "(Banana, Bitter melon, Cucumber, Eggplant, Orange, Papaya, Pineapple, Tomato), so no freshness result "
+    "was given and nothing was saved. If it is a supported product, retake the photo with one item filling "
+    "most of the frame, on a plain background, in good light."
 )
 
 
@@ -105,6 +114,10 @@ def analyze_image(db: Session, state: ModelState, data: bytes, product_id: int |
     except Exception as exc:
         logger.exception("Freshness inference failed")
         raise AnalysisError(500, "The image could not be analysed because of a server error.") from exc
+    if result.product_recognised is False:
+        # Not saved: a freshness result for produce the model does not know would be meaningless.
+        logger.info("Rejected upload: not recognised as a supported product")
+        raise AnalysisError(422, UNSUPPORTED_DETAIL)
 
     probs = result.probabilities
     row = FreshnessAnalysis(
@@ -122,9 +135,14 @@ def analyze_image(db: Session, state: ModelState, data: bytes, product_id: int |
         image_sha256=hashlib.sha256(data).hexdigest(),
         image_size_bytes=len(data),
     )
-    db.add(row)
-    db.commit()
-    db.refresh(row)
+    try:
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+    except SQLAlchemyError:
+        db.rollback()  # leave the session clean; nothing is half-saved
+        raise          # the app's database error handler returns HTTP 503 with a safe message
+
     logger.info("Saved freshness analysis %s (%s, %d bytes)", row.id, row.predicted_condition, row.image_size_bytes)
     return to_schema(row, state)
 

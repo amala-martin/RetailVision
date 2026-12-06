@@ -1,5 +1,5 @@
 """Inference tests use a tiny stand-in Keras model, so they do not need the trained model.
-Optional tests exercise the real models when models/freshness/v1 or v2 exist."""
+Optional tests exercise the real models when models/freshness/v1, v2 or v3 exist."""
 
 import io
 import json
@@ -123,3 +123,17 @@ def test_real_model_v2_predicts_condition_and_product():
     assert 0 <= result.freshness_score <= 100
     assert result.suggested_product in predictor.product_names
     assert 0 < result.product_confidence <= 1
+
+
+@pytest.mark.skipif(not (get_settings().models_dir / "freshness" / "v3" / "model.keras").exists(),
+                    reason="trained model v3 not present")
+def test_real_model_v3_is_calibrated_and_rejects_non_produce():
+    predictor = FreshnessPredictor(get_settings().models_dir / "freshness" / "v3")
+    assert predictor.metadata["freshness_temperature"] > 1
+    assert predictor.min_product_probability is not None
+    noise = np.random.default_rng(0).integers(0, 255, (300, 300, 3), dtype=np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(noise).save(buf, format="PNG")
+    result = predictor.predict(buf.getvalue())
+    assert result.product_recognised is False   # random noise is not a supported product
+    assert any("rejected" in note for note in predictor.limitations)

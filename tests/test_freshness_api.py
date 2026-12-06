@@ -85,3 +85,29 @@ def test_endpoints_listed_in_openapi(api_client):
 def test_root_redirects_to_docs(api_client):
     resp = api_client.get("/", follow_redirects=False)
     assert resp.status_code == 307 and resp.headers["location"] == "/docs"
+
+
+def test_database_failure_is_503_without_details(api_client, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    def fail_commit(self):
+        raise OperationalError("INSERT INTO freshness_analyses", {}, Exception("host 10.0.0.5 refused"))
+
+    monkeypatch.setattr(Session, "commit", fail_commit)
+    resp = api_client.post("/api/v1/freshness/analyze", files={"image": ("a.png", png_bytes(), "image/png")})
+    assert resp.status_code == 503
+    assert "database is unavailable" in resp.json()["detail"]
+    assert "10.0.0.5" not in resp.text and "INSERT" not in resp.text
+
+
+def test_mysql_check_violation_is_409_not_503(api_client, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    def fail_commit(self):
+        raise OperationalError("INSERT", {}, Exception(3819, "Check constraint 'x' is violated."))
+
+    monkeypatch.setattr(Session, "commit", fail_commit)
+    resp = api_client.post("/api/v1/freshness/analyze", files={"image": ("a.png", png_bytes(), "image/png")})
+    assert resp.status_code == 409 and "conflicts" in resp.json()["detail"]

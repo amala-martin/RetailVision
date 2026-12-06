@@ -190,3 +190,13 @@ def live_backend(dashboard, api_client, monkeypatch):
     monkeypatch.setattr(dashboard.api_client, "requests", fake)
     monkeypatch.setattr(dashboard.config, "USE_MOCK", False)
     return calls
+
+
+@pytest.fixture
+def strict_stub_predictor(stub_predictor):
+    """The stub with an unsupported-product check its product guess fails (Orange at ~0.89 < 0.95)."""
+    import copy
+
+    predictor = copy.copy(stub_predictor)  # shares the Keras model; only the threshold differs
+    predictor.min_product_probability = 0.95
+    return predictor

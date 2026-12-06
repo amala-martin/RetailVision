@@ -30,6 +30,10 @@ uploads/
 # Model weights and training artifacts
 models/*
 !models/.gitkeep
+# ...but keep each model's small metadata.json (training config, data, metrics) for reproducibility
+!models/freshness/
+models/freshness/*/*
+!models/freshness/*/metadata.json
 *.h5
 *.keras
 *.tflite
@@ -51,3 +55,6 @@ runs/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local database backups (may contain business data)
+backups/

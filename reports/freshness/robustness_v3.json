@@ -1,0 +1,61 @@
+{
+  "created_utc": "2026-12-06T16:20:09+00:00",
+  "model_version": "v3",
+  "kind": "offline robustness/stability check (NOT accuracy; images were in the model's training data)",
+  "n_supported_images": 300,
+  "degradations_vs_clean": {
+    "clean": {
+      "rejected_as_unrecognised": 0.0,
+      "same_condition_as_clean": 1.0,
+      "same_product_as_clean": 1.0,
+      "mean_abs_score_change": 0.0
+    },
+    "blur_r3": {
+      "rejected_as_unrecognised": 0.11,
+      "same_condition_as_clean": 0.7533,
+      "same_product_as_clean": 0.95,
+      "mean_abs_score_change": 7.82
+    },
+    "blur_r8": {
+      "rejected_as_unrecognised": 0.4367,
+      "same_condition_as_clean": 0.51,
+      "same_product_as_clean": 0.73,
+      "mean_abs_score_change": 16.41
+    },
+    "jpeg_q10": {
+      "rejected_as_unrecognised": 0.0033,
+      "same_condition_as_clean": 0.8133,
+      "same_product_as_clean": 1.0,
+      "mean_abs_score_change": 7.31
+    },
+    "low_res_80px": {
+      "rejected_as_unrecognised": 0.0233,
+      "same_condition_as_clean": 0.8,
+      "same_product_as_clean": 0.99,
+      "mean_abs_score_change": 6.08
+    },
+    "dark_40pct": {
+      "rejected_as_unrecognised": 0.0033,
+      "same_condition_as_clean": 0.87,
+      "same_product_as_clean": 1.0,
+      "mean_abs_score_change": 4.78
+    },
+    "rotated_exif_tagged": {
+      "rejected_as_unrecognised": 0.0,
+      "same_condition_as_clean": 1.0,
+      "same_product_as_clean": 1.0,
+      "mean_abs_score_change": 0.34
+    },
+    "rotated_90_no_tag": {
+      "rejected_as_unrecognised": 0.0,
+      "same_condition_as_clean": 0.8667,
+      "same_product_as_clean": 1.0,
+      "mean_abs_score_change": 6.21
+    }
+  },
+  "non_produce": {
+    "source": "local folder of non-produce photos/wallpapers (landscapes, abstract art); folder name not recorded to avoid storing local paths",
+    "n": 68,
+    "rejected_as_unrecognised": 0.9118
+  }
+}

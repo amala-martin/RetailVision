@@ -1,0 +1,283 @@
+{
+  "created_utc": "2026-12-06T10:44:17+00:00",
+  "backbone": "effb0",
+  "seed": 42,
+  "calibration": {
+    "method": "temperature scaling of the freshness head logits (one scalar T, fitted by NLL)",
+    "temperature": 9.4868,
+    "fitted_on": "out-of-fold logits of all evaluation images (AgriFreshNET originals + FruQ-DB)",
+    "cross_fitted_check": {
+      "agrifreshnet": {
+        "temperature_from_fruqdb": 9.1816,
+        "before": {
+          "ece": 0.4208,
+          "nll": 3.0786,
+          "mean_confidence": 0.9111,
+          "accuracy": 0.4905
+        },
+        "after": {
+          "ece": 0.0544,
+          "nll": 0.98,
+          "mean_confidence": 0.5309,
+          "accuracy": 0.4905
+        }
+      },
+      "fruqdb": {
+        "temperature_from_agrifreshnet": 9.9715,
+        "before": {
+          "ece": 0.4206,
+          "nll": 3.0374,
+          "mean_confidence": 0.9284,
+          "accuracy": 0.5082
+        },
+        "after": {
+          "ece": 0.1287,
+          "nll": 0.8955,
+          "mean_confidence": 0.5627,
+          "accuracy": 0.5082
+        }
+      }
+    },
+    "note": "Accuracy is unchanged by design; only how sure the model claims to be changes.",
+    "experimental_score_effect": {
+      "note": "Out-of-fold freshness score per true class [mean, p10, p90] and ranking AUC, before (T=1) and after temperature scaling. T here is the pooled T (fitted on these same rows), so the 'after' values are slightly optimistic. Scores move toward the middle; the score bands were not re-tuned.",
+      "results": {
+        "agrifreshnet T=1.00": {
+          "by_class_mean_p10_p90": {
+            "Fresh": [
+              75.1,
+              50.0,
+              100.0
+            ],
+            "Mild": [
+              68.4,
+              10.1,
+              100.0
+            ],
+            "Rotten": [
+              20.8,
+              0.0,
+              50.1
+            ]
+          },
+          "auc_fresh_vs_rest": 0.7451,
+          "auc_rotten_vs_rest": 0.9034
+        },
+        "agrifreshnet T=9.49": {
+          "by_class_mean_p10_p90": {
+            "Fresh": [
+              61.3,
+              48.3,
+              77.3
+            ],
+            "Mild": [
+              55.9,
+              39.5,
+              71.9
+            ],
+            "Rotten": [
+              34.2,
+              16.0,
+              51.4
+            ]
+          },
+          "auc_fresh_vs_rest": 0.7763,
+          "auc_rotten_vs_rest": 0.9156
+        },
+        "fruqdb T=1.00": {
+          "by_class_mean_p10_p90": {
+            "Fresh": [
+              68.1,
+              0.0,
+              100.0
+            ],
+            "Mild": [
+              70.2,
+              0.2,
+              100.0
+            ],
+            "Rotten": [
+              22.1,
+              0.0,
+              51.7
+            ]
+          },
+          "auc_fresh_vs_rest": 0.7102,
+          "auc_rotten_vs_rest": 0.8664
+        },
+        "fruqdb T=9.49": {
+          "by_class_mean_p10_p90": {
+            "Fresh": [
+              61.7,
+              30.1,
+              84.2
+            ],
+            "Mild": [
+              60.9,
+              24.8,
+              80.6
+            ],
+            "Rotten": [
+              32.4,
+              12.6,
+              52.4
+            ]
+          },
+          "auc_fresh_vs_rest": 0.7397,
+          "auc_rotten_vs_rest": 0.8885
+        }
+      }
+    }
+  },
+  "unsupported_check": {
+    "method": "reject when the product head's top probability is below min_product_probability",
+    "supported_products": [
+      "Banana",
+      "Bitter melon",
+      "Cucumber",
+      "Eggplant",
+      "Orange",
+      "Papaya",
+      "Pineapple",
+      "Tomato"
+    ],
+    "unsupported_test_products": [
+      "Avocado",
+      "Grapefruit",
+      "Kaki",
+      "Peach",
+      "Pepper",
+      "Strawberry",
+      "Watermelon"
+    ],
+    "n": {
+      "agrifreshnet_supported_eval": 5174,
+      "fruqdb_supported": 2588,
+      "fruqdb_unsupported": 3059
+    },
+    "product_accuracy_agrifreshnet_heldout": 0.9861,
+    "threshold_rule": "Choose the minimum product probability that catches the most unseen unsupported produce while wrongly rejecting at most 11% of supported produce in each dataset (AgriFreshNET held-out sessions and FruQ-DB held-out items).",
+    "chosen": {
+      "min_product_probability": 0.9,
+      "wrongly_rejected_agrifreshnet_supported": 0.0445,
+      "wrongly_rejected_fruqdb_supported": 0.1051,
+      "caught_unseen_unsupported": 0.5499,
+      "per_fruqdb_product_rejected": {
+        "Avocado": 0.871,
+        "Banana": 0.01,
+        "Cucumber": 0.133,
+        "Grapefruit": 0.0,
+        "Kaki": 0.031,
+        "Papaya": 0.172,
+        "Peach": 0.808,
+        "Pepper": 1.0,
+        "Strawberry": 1.0,
+        "Tomato": 0.116,
+        "Watermelon": 1.0
+      }
+    },
+    "tradeoff": [
+      {
+        "min_product_probability": 0.7,
+        "wrongly_rejected_agrifreshnet_supported": 0.0164,
+        "wrongly_rejected_fruqdb_supported": 0.0259,
+        "caught_unseen_unsupported": 0.3681,
+        "per_fruqdb_product_rejected": {
+          "Avocado": 0.596,
+          "Banana": 0.0,
+          "Cucumber": 0.0,
+          "Grapefruit": 0.0,
+          "Kaki": 0.0,
+          "Papaya": 0.045,
+          "Peach": 0.275,
+          "Pepper": 0.696,
+          "Strawberry": 1.0,
+          "Tomato": 0.083,
+          "Watermelon": 1.0
+        }
+      },
+      {
+        "min_product_probability": 0.8,
+        "wrongly_rejected_agrifreshnet_supported": 0.0255,
+        "wrongly_rejected_fruqdb_supported": 0.0487,
+        "caught_unseen_unsupported": 0.4773,
+        "per_fruqdb_product_rejected": {
+          "Avocado": 0.834,
+          "Banana": 0.0,
+          "Cucumber": 0.028,
+          "Grapefruit": 0.0,
+          "Kaki": 0.0,
+          "Papaya": 0.083,
+          "Peach": 0.508,
+          "Pepper": 0.929,
+          "Strawberry": 1.0,
+          "Tomato": 0.112,
+          "Watermelon": 1.0
+        }
+      },
+      {
+        "min_product_probability": 0.85,
+        "wrongly_rejected_agrifreshnet_supported": 0.0327,
+        "wrongly_rejected_fruqdb_supported": 0.0699,
+        "caught_unseen_unsupported": 0.4979,
+        "per_fruqdb_product_rejected": {
+          "Avocado": 0.855,
+          "Banana": 0.0,
+          "Cucumber": 0.076,
+          "Grapefruit": 0.0,
+          "Kaki": 0.0,
+          "Papaya": 0.106,
+          "Peach": 0.557,
+          "Pepper": 0.988,
+          "Strawberry": 1.0,
+          "Tomato": 0.116,
+          "Watermelon": 1.0
+        }
+      },
+      {
+        "min_product_probability": 0.9,
+        "wrongly_rejected_agrifreshnet_supported": 0.0445,
+        "wrongly_rejected_fruqdb_supported": 0.1051,
+        "caught_unseen_unsupported": 0.5499,
+        "per_fruqdb_product_rejected": {
+          "Avocado": 0.871,
+          "Banana": 0.01,
+          "Cucumber": 0.133,
+          "Grapefruit": 0.0,
+          "Kaki": 0.031,
+          "Papaya": 0.172,
+          "Peach": 0.808,
+          "Pepper": 1.0,
+          "Strawberry": 1.0,
+          "Tomato": 0.116,
+          "Watermelon": 1.0
+        }
+      },
+      {
+        "min_product_probability": 0.95,
+        "wrongly_rejected_agrifreshnet_supported": 0.0671,
+        "wrongly_rejected_fruqdb_supported": 0.2245,
+        "caught_unseen_unsupported": 0.7247,
+        "per_fruqdb_product_rejected": {
+          "Avocado": 0.932,
+          "Banana": 0.105,
+          "Cucumber": 0.189,
+          "Grapefruit": 0.582,
+          "Kaki": 0.098,
+          "Papaya": 0.543,
+          "Peach": 1.0,
+          "Pepper": 1.0,
+          "Strawberry": 1.0,
+          "Tomato": 0.116,
+          "Watermelon": 1.0
+        }
+      }
+    ],
+    "baselines_tried": {
+      "mahalanobis_pca": "worse than product-probability check (exploration, not kept)",
+      "knn_embedding_distance": "rejected most supported FruQ-DB images (detects camera/background, not product); not kept",
+      "explicit_other_class": "caught more unseen fruit but wrongly rejected ~38% of supported FruQ-DB images at a comparable in-domain rate; not kept"
+    },
+    "not_evaluated": "Non-produce photos (people, packaging, objects) and real shop photos: no labelled local data. Out-of-scope fruit that looks like a supported one (e.g. Kaki vs orange/tomato) is often missed."
+  }
+}

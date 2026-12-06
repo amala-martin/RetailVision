@@ -1,6 +1,77 @@
+# Freshness Classifier v3 — Model Card (stabilised v2)
+
+**Status:** prototype, default model since 2026-12-06. Same backbone, data and accuracy as v2 (below), plus three
+stability fixes. Not validated on photos from the project's own shops.
+Full metrics: [`evaluation_stability.json`](evaluation_stability.json). Code: `freshness/stability.py`.
+Model files (git-ignored): `models/freshness/v3/`.
+
+## What changed from v2
+| Fix | How | Held-out result |
+|---|---|---|
+| **Overconfident probabilities** | Temperature scaling: freshness logits ÷ T, T = 9.49 fitted by NLL on out-of-fold logits (grouped splits). Winning class unchanged, so **accuracy is unchanged (49.0% / 50.8%)** | ECE 0.42 → **0.05** (AgriFreshNET, T fitted on FruQ-DB) and 0.42 → **0.13** (FruQ-DB, T fitted on AgriFreshNET). Mean confidence 0.91 → ~0.53 |
+| **Unsupported produce got a result** | Product head now trained on AgriFreshNET + FruQ-DB images of the same 8 products. A photo is **rejected (no result, nothing saved)** if the top product probability is < **0.90** | Supported, wrongly rejected: **4.5%** (AgriFreshNET held-out sessions), **10.5%** (FruQ-DB held-out items). Unseen unsupported fruit caught: **55%** (each of 7 fruit types held out entirely). Product accuracy 98.6% |
+| **Sideways phone photos** | EXIF orientation applied before preprocessing (training images carry no orientation tag, so features are unchanged) | Rotated-with-tag photo gives the same probabilities as the upright photo (±0.004) |
+
+### Unsupported-product check: trade-off (held-out)
+| Min product probability | Supported wrongly rejected (AgriFreshNET / FruQ-DB) | Unseen unsupported caught |
+|---|---|---|
+| 0.70 | 1.6% / 2.6% | 36.8% |
+| 0.80 | 2.6% / 4.9% | 47.7% |
+| 0.85 | 3.3% / 7.0% | 49.8% |
+| **0.90 (chosen)** | **4.5% / 10.5%** | **55.0%** |
+| 0.95 | 6.7% / 22.5% | 72.5% |
+
+Rule (declared before choosing): highest catch rate with ≤ 11% wrongful rejection in both supported sets. The threshold
+was picked on these same held-out results, so the rates are optimistic. Caught per unseen fruit at 0.90: Strawberry 100%,
+Watermelon 100%, Pepper 100%, Avocado 87%, Peach 81%, **Kaki 3%, Grapefruit 0%** (they look like tomato/orange).
+Alternatives tried and dropped: Mahalanobis distance (worse); nearest-neighbour embedding distance (rejected 64% of
+supported FruQ-DB images, so it detects camera/background, not product); an explicit "Other produce" class (caught 86%
+but wrongly rejected 38% of supported FruQ-DB images).
+
+### Effect on the experimental score
+Same formula (100·P(Fresh) + 50·P(Semi-Fresh)), applied to calibrated probabilities. Scores move toward the middle:
+mean score for truly Fresh produce ~61 (was ~75), Semi-Fresh ~56–61, Rotten ~33. Ranking improves slightly
+(AUC fresh-vs-rest 0.745 → 0.776, rotten-vs-rest 0.903 → 0.916 on AgriFreshNET). The score bands were not re-tuned,
+so "High" (≥ 75) is now rare; this reflects the model's real uncertainty.
+
+## Robustness and non-produce check (offline, 2026-12-06)
+[`robustness_v3.json`](robustness_v3.json), `python -m freshness.robustness --non-produce-dir <folder>`.
+**Stability, not accuracy:** 300 supported images (150 per dataset) that v3 was trained on, each degraded and compared with
+the model's answer on the clean photo.
+
+| Degradation | Rejected as unrecognised | Same condition as clean | Same product | Mean score change |
+|---|---|---|---|---|
+| Rotated + EXIF tag (phone style) | 0% | 100% | 100% | 0.3 |
+| Rotated, no tag | 0% | 87% | 100% | 6.2 |
+| Dark (40% brightness) | 0.3% | 87% | 100% | 4.8 |
+| JPEG quality 10 | 0.3% | 81% | 100% | 7.3 |
+| Low resolution (80 px) | 2.3% | 80% | 99% | 6.1 |
+| Blur radius 3 | 11% | 75% | 95% | 7.8 |
+| Blur radius 8 (very blurry) | 44% | 51% | 73% | 16.4 |
+
+Non-produce: **62 of 68 (91%)** real non-produce images (Windows wallpapers: landscapes, abstract art) were rejected.
+The other 6 still received a (meaningless) freshness result.
+**Mango and other lookalike fruit: not tested**, because no such images are available locally. This needs real photos.
+
+## Known limitations (v3)
+- Freshness accuracy is still ~50%; calibration makes the model honest about that, not more accurate.
+- Lookalike unsupported produce (orange-coloured round fruit: kaki, grapefruit, probably mango) is often **not** caught.
+- Non-produce photos: 91% of 68 local wallpaper photos rejected; people, packaging and shop scenes not tested.
+- The freshness label changes for 13–25% of photos under moderate blur, compression, darkness or low resolution: retake unclear photos.
+- A supported product photographed differently from the training data (cut, on the vine, unusual background) can be
+  rejected (~10% in the FruQ-DB test).
+
+## Reproduce
+```bash
+python -m freshness.stability evaluate          # -> evaluation_stability.json (~10 min CPU, uses cached features)
+python -m freshness.stability export --version v3
+```
+
+---
+
 # Freshness Classifier v2 — Model Card
 
-**Status:** prototype, default model since 2026-12-04. Not validated on photos from the project's own shops.
+**Status:** prototype; default 2026-12-04 to 2026-12-06, superseded by v3 (above). Not validated on photos from the project's own shops.
 Full metrics: [`evaluation_agrifreshnet.json`](evaluation_agrifreshnet.json), [`evaluation_fruqdb.json`](evaluation_fruqdb.json).
 Model files (git-ignored): `models/freshness/v2/` (17 MB `.keras` + `metadata.json`).
 

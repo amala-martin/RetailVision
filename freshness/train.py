@@ -280,12 +280,16 @@ def _fold_head(clf) -> tuple[np.ndarray, np.ndarray]:
     return kernel.astype(np.float32), bias.astype(np.float32)
 
 
-def export(kind: str, train_on=("agrifreshnet",), version: str = "v2", product_head: bool = True) -> Path:
+def export(kind: str, train_on=("agrifreshnet",), version: str = "v2", product_head: bool = True,
+           freshness_temperature: float | None = None, unsupported_check: dict | None = None,
+           calibration: dict | None = None) -> Path:
     """Fit heads on all rows of `train_on` and save one Keras model.
 
-    Outputs: freshness softmax (Fresh/Mild/Rotten) and, if `product_head`, a product
-    softmax trained on AgriFreshNET only (its 8 products are the only ones with enough
-    independent sessions to evaluate product identification).
+    Outputs: freshness softmax (Fresh/Mild/Rotten) and, if `product_head`, a product softmax
+    over AgriFreshNET's 8 products (the only ones with enough independent sessions to evaluate
+    product identification). Without a temperature/unsupported check (v2) the product head uses
+    AgriFreshNET only; with them (v3, see freshness/stability.py) it also uses FruQ-DB images of
+    the same 8 products and the freshness logits are divided by `freshness_temperature`.
     """
     import tensorflow as tf
 
@@ -305,9 +309,17 @@ def export(kind: str, train_on=("agrifreshnet",), version: str = "v2", product_h
     product_names = None
     if product_head:
         afn = next((f, x) for f, x in zip(frames, feats) if f["dataset"].iloc[0] == "agrifreshnet")
-        product_names = sorted(afn[0]["product"].unique())
-        yp = afn[0]["product"].map({p: i for i, p in enumerate(product_names)}).to_numpy()
-        prod_clf = make_classifier().fit(afn[1], yp)
+        fq = next(((f, x) for f, x in zip(frames, feats) if f["dataset"].iloc[0] == "fruqdb"), None)
+        if fq is not None and unsupported_check is not None:
+            from freshness.stability import product_training_rows
+
+            Xp, yp, product_names = product_training_rows(afn[0], afn[1], fq[0], fq[1])
+        else:
+            product_names = sorted(afn[0]["product"].unique())
+            Xp = afn[1]
+            yp = afn[0]["product"].map({p: i for i, p in enumerate(product_names)}).to_numpy()
+        prod_clf = make_classifier().fit(Xp, yp)
+        afn = (afn[0], Xp)
         prod_layer = tf.keras.layers.Dense(len(product_names), activation="softmax", name="product")
         outputs.append(prod_layer(emb))
         checks.append((prod_layer, prod_clf, afn[1]))
@@ -315,8 +327,16 @@ def export(kind: str, train_on=("agrifreshnet",), version: str = "v2", product_h
 
     max_diff = 0.0
     for layer, clf, Xc in checks:
-        layer.set_weights(list(_fold_head(clf)))
-        diff = float(np.abs(layer(Xc[:256]).numpy() - clf.predict_proba(Xc[:256])).max())
+        kernel, bias = _fold_head(clf)
+        expected = clf.predict_proba(Xc[:256])
+        if layer is fresh_layer and freshness_temperature:
+            # softmax(logits / T): same winning class, softer probabilities.
+            kernel, bias = kernel / freshness_temperature, bias / freshness_temperature
+            logits = clf.decision_function(Xc[:256]) / freshness_temperature
+            expected = np.exp(logits - logits.max(1, keepdims=True))
+            expected /= expected.sum(1, keepdims=True)
+        layer.set_weights([kernel, bias])
+        diff = float(np.abs(layer(Xc[:256]).numpy() - expected).max())
         max_diff = max(max_diff, diff)
     if max_diff > 1e-4:
         raise RuntimeError(f"Folded head disagrees with sklearn (max diff {max_diff})")
@@ -342,6 +362,9 @@ def export(kind: str, train_on=("agrifreshnet",), version: str = "v2", product_h
         "trained_on": {f["dataset"].iloc[0]: {"rows": int(len(f)), "products": sorted(f["product"].unique().tolist())}
                        for f in frames},
         "head_fold_max_abs_diff": max_diff,
+        "freshness_temperature": freshness_temperature,
+        "calibration": calibration,
+        "unsupported_check": unsupported_check,
         "evaluation": evaluations,
         "environment": {"python": platform.python_version(), "tensorflow": tf.__version__},
         "seed": SEED,

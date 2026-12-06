@@ -27,13 +27,15 @@ SCORE_NOTE = (
     "It is a heuristic derived from the model's class probabilities, not a measured freshness value."
 )
 CONFIDENCE_NOTE = (
-    "Top-class probability is the model's raw output. It is not the chance that the prediction is correct; "
-    "the model is known to be overconfident."
+    "Top-class probability from the model. It is not the chance that the prediction is correct; "
+    "even after calibration it is only a rough indication."
 )
 UNSUPPORTED_NOTE = (
-    "The model cannot reject unsupported produce: a photo of anything else still receives a result, "
-    "and that result is meaningless."
+    "Photos that do not look clearly like a supported product are rejected with no result. The check is "
+    "imperfect: lookalike produce can still get a (meaningless) result, and a supported item in an unusual "
+    "photo can be rejected."
 )
+UNSUPPORTED_PREFIX = "Unsupported or unrecognised product."  # start of the API's HTTP 422 detail
 
 
 class FreshnessResponseError(ValueError):

@@ -65,3 +65,12 @@ Each entry records what was decided, why, and its status
 | D-30 | Model lifecycle | Load + warm the predictor once in the FastAPI lifespan; API starts without a model and returns 503 | Lazy load on first request | First request would take ~18 s and exceed client timeouts |
 | D-31 | Product seed | 8 model-v2 products, idempotent, dry-run by default, never updates/deletes, reports conflicts; prices 0.00 = "not set" because the schema requires prices | Nullable prices (schema change) | Owner approved adding the 8 products only; real prices must be set before pricing uses them |
 | D-32 | Dashboard mapping | One pure module `dashboard/freshness_view.py` maps live and mock responses to the page; mock results are labelled DEMO and not saved; API prefix `/api/v1` for all dashboard calls; 60 s analysis timeout | Mapping inside each page | Single tested place for label/field rules |
+
+## Model stabilisation — v3 (approved by owner 2026-12-06: "do A")
+
+| ID | Area | Decision | Alternatives considered | Reason |
+|---|---|---|---|---|
+| D-33 | Calibration | Temperature scaling of the freshness head (T = 9.49, fitted on out-of-fold logits from grouped splits), folded into the exported Dense layer | Isotonic/vector scaling; leave raw | One parameter, cannot change the predicted class, cross-fitted ECE 0.42 → 0.05/0.13 |
+| D-34 | Unsupported produce | Reject (HTTP 422, nothing saved) when the product head's top probability < 0.90; product head trained on AgriFreshNET + same-product FruQ-DB images. Threshold from a pre-declared rule (≤ 11% wrongful rejection in both supported sets) | Mahalanobis; kNN embedding distance; explicit "Other" class; soft warning with a saved result | Best trade-off measured on held-out fruit types (`evaluation_stability.json`). A saved freshness result for unknown produce would be meaningless; a rejection needs no schema change |
+| D-35 | Photo orientation | Apply EXIF orientation in `load_image` | Ignore | Phone photos are often stored sideways; training images have no orientation tag, so cached features stay valid |
+| D-36 | Versioning | Export as new version `v3` and make it the default; keep `v2` files and code path working | Overwrite v2 | Rows saved by v2 keep a meaningful `model_version`; easy rollback via `DEFAULT_MODEL_VERSION` |

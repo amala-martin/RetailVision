@@ -76,3 +76,25 @@ def test_history_newest_first(db_session, state):
     history = list_analyses(db_session, state, limit=10)
     assert [h.id for h in history] == [second.id, first.id]
     assert len(list_analyses(db_session, state, limit=1)) == 1
+
+
+def test_unrecognised_product_rejected_and_not_saved(db_session, strict_stub_predictor, seeded_products):
+    with pytest.raises(AnalysisError) as exc:
+        analyze_image(db_session, ModelState(predictor=strict_stub_predictor), png_bytes(),
+                      seeded_products["Tomato"], max_bytes=MB)
+    assert exc.value.status_code == 422
+    assert exc.value.detail.startswith("Unsupported or unrecognised product.")
+    assert db_session.query(FreshnessAnalysis).count() == 0
+
+
+def test_database_failure_during_save_rolls_back(db_session, state, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    def fail_commit():
+        raise OperationalError("INSERT", {}, Exception("MySQL server has gone away"))
+
+    monkeypatch.setattr(db_session, "commit", fail_commit)
+    with pytest.raises(OperationalError):
+        analyze_image(db_session, state, png_bytes(), None, max_bytes=MB)
+    monkeypatch.undo()
+    assert db_session.query(FreshnessAnalysis).count() == 0   # nothing half-saved; session still usable

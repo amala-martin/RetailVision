@@ -16,7 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from backend.models import FreshnessAnalysis, Product
+from backend.models import FreshnessAnalysis, Product, StockBatch
+from backend.services.errors import ServiceError
 from backend.schemas.freshness import FreshnessAnalysisOut, Probabilities
 from freshness.inference import DEFAULT_MODEL_VERSION, GENERAL_LIMITATIONS, FreshnessPredictor
 from freshness.preprocessing import ImageValidationError
@@ -40,13 +41,8 @@ UNSUPPORTED_DETAIL = (
 )
 
 
-class AnalysisError(Exception):
-    """A request problem with a safe, user-facing message and an HTTP status."""
-
-    def __init__(self, status_code: int, detail: str):
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
+class AnalysisError(ServiceError):
+    """A freshness-check problem with a safe, user-facing message and an HTTP status."""
 
 
 @dataclass
@@ -92,7 +88,7 @@ def load_model_state(loader) -> ModelState:
 # --------------------------------------------------------------------------- analysis
 
 def analyze_image(db: Session, state: ModelState, data: bytes, product_id: int | None,
-                  max_bytes: int) -> FreshnessAnalysisOut:
+                  max_bytes: int, batch_id: int | None = None) -> FreshnessAnalysisOut:
     """Run one freshness check and save it. Raises AnalysisError; nothing is saved on failure."""
     if len(data) > max_bytes:
         raise AnalysisError(413, f"Image is larger than the {max_bytes // (1024 * 1024)} MB upload limit.")
@@ -103,6 +99,13 @@ def analyze_image(db: Session, state: ModelState, data: bytes, product_id: int |
         product = db.get(Product, product_id)
         if product is None:
             raise AnalysisError(404, f"Product {product_id} does not exist.")
+    if batch_id is not None:
+        batch = db.get(StockBatch, batch_id)
+        if batch is None:
+            raise AnalysisError(404, f"Batch {batch_id} does not exist.")
+        if product is not None and batch.product_id != product.id:
+            raise AnalysisError(422, f"Batch {batch.batch_code} is {batch.product.name}, not {product.name}.")
+        product = batch.product  # the batch determines the product
     if not state.available:
         raise AnalysisError(503, MODEL_UNAVAILABLE_DETAIL)
 
@@ -122,6 +125,7 @@ def analyze_image(db: Session, state: ModelState, data: bytes, product_id: int |
     probs = result.probabilities
     row = FreshnessAnalysis(
         product_id=product.id if product else None,
+        batch_id=batch_id,
         model_version=result.model_version,
         predicted_condition=result.condition,
         confidence=Decimal(str(result.confidence)),
@@ -142,14 +146,19 @@ def analyze_image(db: Session, state: ModelState, data: bytes, product_id: int |
     except SQLAlchemyError:
         db.rollback()  # leave the session clean; nothing is half-saved
         raise          # the app's database error handler returns HTTP 503 with a safe message
-
     logger.info("Saved freshness analysis %s (%s, %d bytes)", row.id, row.predicted_condition, row.image_size_bytes)
     return to_schema(row, state)
 
 
-def list_analyses(db: Session, state: ModelState, limit: int) -> list[FreshnessAnalysisOut]:
+def list_analyses(db: Session, state: ModelState, limit: int, product_id: int | None = None,
+                  batch_id: int | None = None) -> list[FreshnessAnalysisOut]:
+    query = select(FreshnessAnalysis)
+    if product_id is not None:
+        query = query.where(FreshnessAnalysis.product_id == product_id)
+    if batch_id is not None:
+        query = query.where(FreshnessAnalysis.batch_id == batch_id)
     rows = db.scalars(
-        select(FreshnessAnalysis).order_by(FreshnessAnalysis.created_at.desc(), FreshnessAnalysis.id.desc()).limit(limit)
+        query.order_by(FreshnessAnalysis.created_at.desc(), FreshnessAnalysis.id.desc()).limit(limit)
     ).unique()
     return [to_schema(r, state) for r in rows]
 
@@ -173,6 +182,7 @@ def to_schema(row: FreshnessAnalysis, state: ModelState) -> FreshnessAnalysisOut
         created_at=row.created_at,
         product_id=row.product_id,
         product_name=row.product.name if row.product else None,
+        batch_id=row.batch_id,
         condition=row.predicted_condition,
         display_condition=DISPLAY_NAMES[row.predicted_condition],
         confidence=float(row.confidence),
@@ -187,22 +197,3 @@ def to_schema(row: FreshnessAnalysis, state: ModelState) -> FreshnessAnalysisOut
         image_size_bytes=row.image_size_bytes,
         limitations=limitations,
     )
-
-
-# --------------------------------------------------------------------------- products
-
-def list_products(db: Session, state: ModelState) -> list[dict]:
-    supported = {p.lower() for p in (state.predictor.product_names or [])} if state.available else None
-    products = db.scalars(select(Product).where(Product.is_active.is_(True)).order_by(Product.name))
-    return [
-        {
-            "id": p.id,
-            "name": p.name,
-            "category": p.category,
-            "unit": p.unit,
-            "type": "fresh" if p.category.lower() in FRESH_CATEGORIES else "packaged",
-            "is_active": p.is_active,
-            "model_supported": None if supported is None else p.name.lower() in supported,
-        }
-        for p in products
-    ]

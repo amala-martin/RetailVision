@@ -38,6 +38,8 @@ class FreshnessAnalysis(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, nullable=False, index=True)
     # Product the user selected (optional). The model's own guess is `suggested_product`.
     product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"), nullable=True, index=True)
+    # Optional link to the stock batch that was photographed, so quality can be tracked per batch over time.
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("stock_batches.id"), nullable=True, index=True)
 
     model_version: Mapped[str] = mapped_column(String(20), nullable=False)
     predicted_condition: Mapped[str] = mapped_column(String(10), nullable=False)

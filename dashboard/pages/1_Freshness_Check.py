@@ -57,6 +57,20 @@ selected_product = options[selected_label]
 if selected_product is not None and not fv.is_model_supported(selected_product):
     st.warning(f"{selected_product['name']} is not a product the model was trained on. Its result will be unreliable.")
 
+# Optional: link the check to the stock batch being photographed (live mode), to track quality per batch.
+selected_batch_id = None
+if selected_product is not None and not config.USE_MOCK:
+    product_batches = [b for b in api_client.get_batches(product_type="fresh")
+                       if b.get("product_id") == selected_product["id"]]
+    if product_batches:
+        NO_BATCH = "No batch (not linked)"
+        batch_options = {NO_BATCH: None}
+        for b in product_batches:
+            expiry = f", expires {b['expiry_date']}" if b.get("expiry_date") else ""
+            batch_options[f"{b['batch_code']} — {b['quantity_remaining']:g} {b['unit']} left, received "
+                          f"{b['received_date']}{expiry}"] = b["id"]
+        selected_batch_id = batch_options[st.selectbox("Which stock batch is this? (optional)", list(batch_options))]
+
 tab_upload, tab_camera = st.tabs(["Upload Image", "Use Camera"])
 with tab_upload:
     uploaded_file = st.file_uploader(
@@ -77,6 +91,7 @@ if st.button("Analyse", type="primary", disabled=(active_file is None)):
                 filename,
                 selected_product["id"] if selected_product else None,
                 mime=getattr(active_file, "type", None),
+                batch_id=selected_batch_id,
             )
         if result:
             st.session_state["last_freshness_result"] = {"view": result, "image_bytes": img_bytes}
@@ -99,7 +114,8 @@ if latest:
         if view["is_demo"]:
             st.caption("Demo result — not saved.")
         else:
-            st.success(f"Saved as check #{view['id']} at {view['created_at_local']} (model {view['model_version']}).")
+            st.success(f"Saved as check #{view['id']} at {view['created_at_local']} (model {view['model_version']})."
+                       + (f" Linked to batch #{view['batch_id']}." if view.get("batch_id") else ""))
 
         gauge_col, prob_col = st.columns(2)
         with gauge_col:

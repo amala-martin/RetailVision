@@ -93,6 +93,12 @@ def _put_json(path: str, payload: dict[str, Any]) -> Any:
     return resp.json()
 
 
+def _patch_json(path: str, payload: dict[str, Any]) -> Any:
+    resp = requests.patch(_url(path), json=payload, timeout=config.API_TIMEOUT_SECONDS)
+    resp.raise_for_status()
+    return resp.json()
+
+
 # ---------------------------------------------------------------------------
 # Cached GET loaders (TTL = 30s)
 # ---------------------------------------------------------------------------
@@ -112,10 +118,12 @@ def _cached_get_inventory(use_mock: bool, base_url: str) -> list[dict[str, Any]]
 
 
 @st.cache_data(ttl=30, show_spinner=False)
-def _cached_get_batches(use_mock: bool, base_url: str) -> list[dict[str, Any]]:
+def _cached_get_batches(use_mock: bool, base_url: str, product_type: str | None = None) -> list[dict[str, Any]]:
     if use_mock:
-        return mock_data.mock_get_batches()
-    return _get_json("/batches")
+        # Demo batches are packaged goods only.
+        return [] if product_type == "fresh" else mock_data.mock_get_batches()
+    params = {"product_type": product_type} if product_type else None
+    return _get_json("/batches", params)
 
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -150,7 +158,12 @@ def _cached_get_forecast(product_id: int, days: int, use_mock: bool, base_url: s
 def _cached_get_reorder(use_mock: bool, base_url: str) -> list[dict[str, Any]]:
     if use_mock:
         return mock_data.mock_get_reorder()
-    return _get_json("/reorder")
+    # Live: low stock comes from GET /inventory (stock derived from batches vs. each product's reorder point).
+    return [
+        {"product_id": r["product_id"], "name": r["name"], "quantity": r["quantity"],
+         "reorder_point": r["reorder_point"], "unit": r.get("unit", "")}
+        for r in _get_json("/inventory") if r.get("low_stock")
+    ]
 
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -193,7 +206,8 @@ def _image_mime(filename: str, mime: str | None) -> str:
 
 
 def predict_freshness(
-    image_bytes: bytes, filename: str, product_id: int | None, mime: str | None = None
+    image_bytes: bytes, filename: str, product_id: int | None, mime: str | None = None,
+    batch_id: int | None = None,
 ) -> dict[str, Any] | None:
     """POST /freshness/analyze (multipart image, optional product_id).
 
@@ -206,6 +220,8 @@ def predict_freshness(
         else:
             files = {"image": (filename, image_bytes, _image_mime(filename, mime))}
             data = {"product_id": str(int(product_id))} if product_id is not None else {}
+            if batch_id is not None:
+                data["batch_id"] = str(int(batch_id))
             resp = requests.post(
                 _url("/freshness/analyze"), files=files, data=data, timeout=config.ANALYSE_TIMEOUT_SECONDS
             )
@@ -262,13 +278,13 @@ def scan_expiry(image_bytes: bytes, filename: str) -> dict[str, Any] | None:
         return None
 
 
-def get_batches() -> list[dict[str, Any]]:
-    """GET /batches sorted by days_left."""
+def get_batches(product_type: str | None = None) -> list[dict[str, Any]]:
+    """GET /batches (active batches) sorted by days_left; batches without an expiry date sort last."""
     try:
-        batches = _cached_get_batches(config.USE_MOCK, config.API_BASE_URL)
-        return sorted(batches, key=lambda b: b.get("days_left", 9999))
+        batches = _cached_get_batches(config.USE_MOCK, config.API_BASE_URL, product_type)
+        return sorted(batches, key=lambda b: 9999 if b.get("days_left") is None else b["days_left"])
     except Exception as exc:
-        _friendly_error("loading packaged batches", exc)
+        _friendly_error("loading stock batches", exc)
         return []
 
 
@@ -304,6 +320,62 @@ def create_batch(
         return result
     except Exception as exc:
         _friendly_error("saving packaged batch", exc)
+        return None
+
+
+LIVE_ONLY_NOTE = "Batch management needs the backend: start the dashboard in live mode (RETAILVISION_USE_MOCK=false)."
+
+
+def receive_batch(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """POST /batches with the full batch fields (produce or packaged). Live mode only."""
+    if config.USE_MOCK:
+        st.info(LIVE_ONLY_NOTE)
+        return None
+    try:
+        result = _post_json("/batches", {k: v for k, v in payload.items() if v not in (None, "")})
+        st.cache_data.clear()
+        return result
+    except Exception as exc:
+        _friendly_error("saving the received batch", exc)
+        return None
+
+
+def update_batch(batch_id: int, changes: dict[str, Any]) -> dict[str, Any] | None:
+    """PATCH /batches/{id}: explicit stock count, discard, expiry or notes correction. Live mode only."""
+    if config.USE_MOCK:
+        st.info(LIVE_ONLY_NOTE)
+        return None
+    try:
+        result = _patch_json(f"/batches/{int(batch_id)}", changes)
+        st.cache_data.clear()
+        return result
+    except Exception as exc:
+        _friendly_error("updating the batch", exc)
+        return None
+
+
+def update_product(product_id: int, changes: dict[str, Any]) -> dict[str, Any] | None:
+    """PATCH /products/{id}: prices, SKU, reorder point, default shelf life. Live mode only."""
+    if config.USE_MOCK:
+        st.info(LIVE_ONLY_NOTE)
+        return None
+    try:
+        result = _patch_json(f"/products/{int(product_id)}", changes)
+        st.cache_data.clear()
+        return result
+    except Exception as exc:
+        _friendly_error("updating the product", exc)
+        return None
+
+
+def get_inventory_summary(expiring_within_days: int = 3) -> dict[str, Any] | None:
+    """GET /inventory/summary (live only; None in demo mode or on error). Not cached: alerts should be current."""
+    if config.USE_MOCK:
+        return None
+    try:
+        return _get_json("/inventory/summary", {"expiring_within_days": int(expiring_within_days)})
+    except Exception as exc:
+        _friendly_error("loading the inventory summary", exc)
         return None
 
 

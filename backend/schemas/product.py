@@ -1,17 +1,5 @@
-"""Product list schema used by the dashboard."""
+"""Product schemas (defined with the other inventory schemas)."""
 
-from typing import Literal
+from backend.schemas.inventory import ProductCreate, ProductOut, ProductUpdate
 
-from pydantic import BaseModel, Field
-
-
-class ProductOut(BaseModel):
-    id: int
-    name: str
-    category: str
-    unit: str
-    type: Literal["fresh", "packaged"] = Field(description="'fresh' for fruit/vegetable categories")
-    is_active: bool
-    model_supported: bool | None = Field(
-        description="True if the loaded freshness model can identify this product; null if no model is loaded"
-    )
+__all__ = ["ProductCreate", "ProductOut", "ProductUpdate"]

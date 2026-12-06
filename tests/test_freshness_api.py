@@ -22,7 +22,7 @@ def test_analyze_returns_contract_fields_and_saves(api_client, db_session, seede
     assert resp.status_code == 201, resp.text
     body = resp.json()
     assert set(body) == {
-        "id", "created_at", "product_id", "product_name", "condition", "display_condition", "confidence",
+        "id", "created_at", "product_id", "product_name", "batch_id", "condition", "display_condition", "confidence",
         "probabilities", "freshness_score", "score_band", "score_method", "model_version", "suggested_product",
         "product_confidence", "image_sha256", "image_size_bytes", "limitations",
     }

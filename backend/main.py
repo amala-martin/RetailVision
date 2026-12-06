@@ -12,7 +12,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from backend.api import freshness, health, products
+from backend.api import freshness, health, inventory, products
+from backend.services.errors import ServiceError
 from backend.services.freshness_service import load_default_predictor, load_model_state
 from core.config import get_settings
 from core.logging_config import setup_logging
@@ -34,17 +35,22 @@ def create_app(predictor_loader: Callable | None = None) -> FastAPI:
         app.state.freshness_model = load_model_state(predictor_loader or load_default_predictor)
         yield
 
-    app = FastAPI(title=settings.app_name, version="0.2.1", lifespan=lifespan)
+    app = FastAPI(title=settings.app_name, version="0.3.0", lifespan=lifespan)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(products.router, prefix=API_PREFIX)
     app.include_router(freshness.router, prefix=API_PREFIX)
+    app.include_router(inventory.router, prefix=API_PREFIX)
+
+    @app.exception_handler(ServiceError)
+    async def service_error(request: Request, exc: ServiceError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
     @app.exception_handler(IntegrityError)
     async def integrity_error(request: Request, exc: IntegrityError) -> JSONResponse:
         # A uniqueness/foreign-key/check rule in the database rejected the change (e.g. duplicate SKU).
         logger.warning("Integrity error on %s %s: %s", request.method, request.url.path, exc.orig)
         return JSONResponse(status_code=409, content={"detail": "The change conflicts with existing data "
-                                                                "(for example a duplicate name)."})
+                                                                "(for example a duplicate name, SKU or batch code)."})
 
     @app.exception_handler(SQLAlchemyError)
     async def database_error(request: Request, exc: SQLAlchemyError) -> JSONResponse:

@@ -186,7 +186,16 @@ def live_backend(dashboard, api_client, monkeypatch):
         calls.append(("POST", url, timeout))
         return to_requests(api_client.post(url.removeprefix(base), files=files, data=data, json=json))
 
-    fake = SimpleNamespace(get=fake_get, post=fake_post, exceptions=requests.exceptions)
+    def fake_patch(url, json=None, timeout=None):
+        calls.append(("PATCH", url, timeout))
+        return to_requests(api_client.patch(url.removeprefix(base), json=json))
+
+    def fake_put(url, json=None, timeout=None):
+        calls.append(("PUT", url, timeout))
+        return to_requests(api_client.put(url.removeprefix(base), json=json))
+
+    fake = SimpleNamespace(get=fake_get, post=fake_post, patch=fake_patch, put=fake_put,
+                           exceptions=requests.exceptions)
     monkeypatch.setattr(dashboard.api_client, "requests", fake)
     monkeypatch.setattr(dashboard.config, "USE_MOCK", False)
     return calls

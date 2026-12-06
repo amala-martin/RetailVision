@@ -60,19 +60,19 @@ A feature is VERIFIED only when it has been run and checked end to end.
 | 0 | Repository audit | VERIFIED | This document |
 | 1 | Environment, config, logging, deps | TESTED | `.venv` (Py 3.11), pinned `requirements*.txt`, `core/config.py`, `core/logging_config.py`, `.env.example` |
 | 2 | Dataset research and acquisition | IN PROGRESS | FruQ-DB and **AgriFreshNET** ready for training. AgriFreshNET: 5,174 originals + 8,896 augmented copies, 101 capture sessions, 17 label-conflicting duplicates removed (`data/DATASETS.md`). Other candidates not yet researched |
-| 3 | Freshness classifier | TESTED (prototype) | **v2 (default)** = EfficientNet-B0 + LR, trained on both datasets, with a product head. Held-out acc 49.0% / macro-F1 0.498 / rotten→fresh 4.4% (AgriFreshNET sessions); 50.8% / 0.486 / 7.4% (FruQ-DB items). Product identification 98.5%. Semi-Fresh F1 ≈ 0.26. A random split would show 91.9% (session leakage). **Not validated on own shop photos** (`reports/freshness/MODEL_CARD.md`) |
-| 4 | Freshness score (0–100) | TESTED (experimental heuristic) | `freshness/scoring.py`. v2: separates rotten from the rest well (AUC 0.90 / 0.87), fresh vs semi-fresh poorly (AUC 0.75 / 0.71). Probabilities overconfident (ECE 0.42). Not calibrated |
-| 5 | Product and inventory | IN PROGRESS | 8 model-supported products seeded in MySQL (prices 0.00 = not set) and listed by `GET /api/v1/products`. No inventory/batches yet |
+| 3 | Freshness classifier | TESTED (prototype) | **v3 (default, 2026-12-06)** = v2 + calibration + unsupported-product rejection + EXIF orientation. EfficientNet-B0 + LR, trained on both datasets, with a product head. Held-out acc 49.0% / macro-F1 0.498 / rotten→fresh 4.4% (AgriFreshNET sessions); 50.8% / 0.486 / 7.4% (FruQ-DB items). Product identification 98.6%. Unsupported check: catches 55% of unseen unsupported fruit, wrongly rejects 4.5% / 10.5% of supported photos; lookalikes (kaki, grapefruit) usually missed. **Not validated on own shop photos** (`reports/freshness/MODEL_CARD.md`) |
+| 4 | Freshness score (0–100) | TESTED (experimental heuristic) | `freshness/scoring.py`, now on calibrated probabilities (v3: ECE 0.42 → 0.05 / 0.13 cross-fitted). Separates rotten well (AUC 0.92 / 0.89), fresh vs rest moderately (0.78 / 0.74). Scores cluster in the middle (fresh mean ~61); bands not re-tuned |
+| 5 | Product and inventory | TESTED (foundation) | Product management (`POST/PATCH /products`: SKU, prices, reorder point, default shelf life). Stock batches (`/batches`): receive, stock count, discard, expiry (label or estimated), supplier. `GET /inventory` + `/inventory/summary`: derived stock, low-stock, expiring/expired, freshness attention. Freshness checks can link to a batch. Migration `a3bc3e472ea6` applied to MySQL (2026-12-06). No sales/stock-movement ledger yet; product prices still 0.00 until set |
 | 6 | Dynamic pricing engine | NOT STARTED | |
 | 7 | Sales analytics | NOT STARTED | |
 | 8 | Demand forecasting | NOT STARTED | Needs real sales history |
 | 9 | Electricity analysis | NOT STARTED | Needs real bill data |
 | 10 | MSME business health | NOT STARTED | Label availability unknown |
-| 11 | Backend (FastAPI) | IN PROGRESS | Routes: `/api/v1/health`, `GET /api/v1/products`, `POST /api/v1/freshness/analyze`, `GET /api/v1/freshness/analyses[/{id}]`. Model loaded + warmed once at startup (lifespan); 503 if missing; 10 MB upload limit. Verified live with real model v2 + MySQL (2026-12-05) |
-| 12 | Database (MySQL) | VERIFIED (foundation) | MySQL 8.4.9 running as service `MySQL84`. DB `retailvision` (utf8mb4_unicode_ci), user `retailvision@127.0.0.1` limited to that DB. Migration at head, schema matches models (`alembic check`), CHECK constraints enforced, `/health` returns ok (2026-11-20) |
-| 13 | Dashboard (Streamlit) | IN PROGRESS | 7 pages added by the team (mock data). **Freshness Check page is live**: real backend results, Semi-Fresh label, experimental-score/limitation notes, saved history from MySQL. All other pages are still MOCK / DEMO ONLY |
-| 14 | IoT | NOT STARTED | No hardware selected |
-| 15 | Testing | IN PROGRESS | pytest: 136 passing (2026-12-06), incl. freshness API/service/schemas, app startup without model, products + seed, dashboard response mapping, dashboard pages via Streamlit AppTest in mock and live mode. Live E2E against real model + MySQL run manually (Phase 2 report) |
+| 11 | Backend (FastAPI) | IN PROGRESS | v0.3.0. Routes: health (DB + loaded model), products CRUD (no delete), batches, inventory, inventory summary, freshness analyze/history (product/batch filters). Consistent errors (409/422/503, no leaked internals). Verified live with model v3 + MySQL (2026-12-06). No authentication yet. Docs: `docs/API.md` |
+| 12 | Database (MySQL) | VERIFIED | MySQL 8.4.9, DB `retailvision`, migration head `a3bc3e472ea6` (tables products, stock_batches, freshness_analyses), `alembic check` clean, CHECK constraints verified on MySQL. Backup taken before migration (`backups/`, git-ignored). Docs: `docs/DATABASE.md` |
+| 13 | Dashboard (Streamlit) | IN PROGRESS | **Live:** Freshness Check (+ optional batch link), Inventory (stock from batches, KPIs, expiry/low-stock/freshness alerts, receive stock, stock count/discard, product settings), Packaged Expiry batch list/create. Overview's inventory/batch cards live. Still MOCK / DEMO ONLY: sales, forecast, expenses, business health, alerts, pricing, RFID, OCR |
+| 14 | IoT | NOT STARTED | ESP32, DHT22, RFID, load cell, LCD: **no hardware connected, nothing simulated as real**. Integration points prepared only as data fields (`entered_by` = rfid/api on batches). See §8 |
+| 15 | Testing | IN PROGRESS | pytest suite (count in latest audit log entry) incl. inventory API rules, migration up/down, DB-failure rollback, corrupted model file, unsupported-photo UI, live-mode dashboard pages via AppTest. Offline model robustness report `reports/freshness/robustness_v3.json`. Real-world (shop photo) validation: NOT DONE |
 | 16 | Deployment | NOT STARTED | |
 
 ---
@@ -102,8 +102,10 @@ None.
 ## 6. Next milestone
 Milestone 1. Done: image → prediction → score. Remaining, in order:
 1. DONE 2026-12-05: `freshness_analyses` table + migration; `POST /api/v1/freshness/analyze`; history; Streamlit freshness page calling the API (`reports/project/PHASE_2_IMPLEMENTATION_REPORT.md`).
-2. Next (owner to choose): model stabilisation (calibration, unsupported-produce handling, EXIF) or inventory/batches.
-3. Pricing engine v1 (pure, tested) + endpoint, after inventory data exists.
+2. DONE 2026-12-06: model stabilisation → model v3 (calibration, unsupported-produce rejection, EXIF). See model card.
+3. DONE 2026-12-06: inventory and batch foundation (products management, stock batches, inventory views, freshness↔batch link).
+4. Next: (a) real-world validation photo set (incl. mango and other lookalikes); (b) sales transactions + stock-movement ledger (automatic batch depletion on sale, FIFO by expiry); (c) set real product prices and reorder points.
+5. Pricing engine v1 (pure, tested) + endpoint, after prices and sales data exist. Forecasting after real sales history.
 
 ## 7. Audit log
 **2026-11-20 (session 2):** `AGENTS.md` added by owner (untracked) and read. Baseline re-run: 10/10 tests, migration at head, no drift, `pip check` clean.
@@ -118,3 +120,21 @@ AgriFreshNET added and model v2 trained/evaluated (see §2 rows 2–4). Full tes
 **2026-12-05/06 (Phase 2):** Real Freshness Check implemented (owner-approved). MySQL migrated to `9f116c511ac8` (new table
 `freshness_analyses`; `alembic check` clean); 8 products seeded (ids 2–9). Four verification checks saved in MySQL (ids 1–4, kept).
 Full report: `reports/project/PHASE_2_IMPLEMENTATION_REPORT.md`.
+
+**2026-12-06 (model stabilisation, owner: "do A"):** Model v3 exported to `models/freshness/v3/` (v2 kept). New `freshness/stability.py`, report `reports/freshness/evaluation_stability.json`, decisions D-33–D-36. API rejects unrecognised products with HTTP 422 (nothing saved); dashboard shows it as a warning. No DB schema change.
+
+**2026-12-06 (audit + inventory foundation):** Audit and validation report `reports/project/V3_AUDIT_AND_INVENTORY_REPORT.md`.
+Hardening: DB errors → 503/409 with safe messages and rollback, `/health` reports the loaded model, corrupted-model and
+DB-failure tests. Offline robustness of v3 (`reports/freshness/robustness_v3.json`). Inventory foundation implemented and
+migration `a3bc3e472ea6` applied to MySQL after a backup; existing 8 products and 7 freshness checks preserved.
+Full suite: **181 passed, 0 failed, 0 skipped** (pytest, 2026-12-06).
+
+## 8. Hardware / IoT integration status
+| Component | Status |
+|---|---|
+| ESP32 controller | PENDING: no hardware, firmware or protocol yet |
+| DHT22 temperature/humidity | PENDING: no readings stored; no table/endpoint yet (nothing simulated) |
+| RFID reader | PENDING: dashboard RFID screens are demo-only; batches accept `entered_by="rfid"` for later use |
+| Load cell (weight) | PENDING: batch quantities are decimal kg, ready to receive weights via the batch API |
+| LCD display | PENDING |
+| Planned interface | Devices post to versioned HTTP endpoints (e.g. `/api/v1/sensor-readings`, `/api/v1/rfid/scans`) with device authentication; designed when hardware and protocol are chosen |

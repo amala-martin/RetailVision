@@ -32,6 +32,7 @@ class FreshnessAnalysisOut(BaseModel):
     created_at: datetime = Field(description="UTC time the analysis was saved")
     product_id: int | None = Field(description="Product selected by the user, if any")
     product_name: str | None
+    batch_id: int | None = Field(None, description="Stock batch photographed, if the user linked one")
     condition: Literal["Fresh", "Mild", "Rotten"] = Field(description="Model class name")
     display_condition: Literal["Fresh", "Semi-Fresh", "Rotten"]
     confidence: float = Field(ge=0, le=1, description="Highest class probability; not a probability of being correct")

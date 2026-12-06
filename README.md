@@ -144,7 +144,7 @@ GRANT ALL PRIVILEGES ON retailvision.* TO 'retailvision'@'127.0.0.1';
 Then:
 
 ```powershell
-alembic upgrade head                              # create/upgrade tables (products, freshness_analyses)
+alembic upgrade head                              # create/upgrade tables (products, stock_batches, freshness_analyses); back up first, see docs/DATABASE.md
 python -m backend.db.seed_products                # dry run: shows target DB and what would be added
 python -m backend.db.seed_products --apply        # add the 8 model-supported products (idempotent)
 pytest                                            # run tests (uses SQLite, no MySQL needed)
@@ -164,11 +164,15 @@ cd dashboard                                                    # so dashboard/.
 streamlit run app.py --server.address localhost                 # http://localhost:8501, only reachable from this PC
 ```
 
-In live mode only **Freshness Check** uses real data. Other pages show "Not connected yet" notes (their backend
-routes do not exist yet, so the API log shows `404 Not Found` for them; this is expected).
+In live mode **Freshness Check**, **Inventory** (stock batches, expiry and low-stock alerts, receive stock, stock count,
+product settings) and the **Packaged Expiry** batch list use real data. Sales, forecast, expenses, business health,
+alerts, pricing, RFID and OCR still show "Not connected yet" notes (no backend routes yet, so the API log shows
+`404 Not Found` for them; this is expected). Check the backend with `http://127.0.0.1:8000/api/v1/health`
+(shows the database status and the loaded model, e.g. `v3`). API reference: `docs/API.md`; database: `docs/DATABASE.md`.
 
-The uploaded photo is analysed by model v2 and the result (not the photo; only its SHA-256 fingerprint and size)
-is saved in MySQL table `freshness_analyses`. Without model files in `models/freshness/v2/` the API still starts,
+The uploaded photo is analysed by model v3 and the result (not the photo; only its SHA-256 fingerprint and size)
+is saved in MySQL table `freshness_analyses`. Photos that do not look clearly like one of the 8 supported products are rejected (HTTP 422, nothing saved).
+Without model files in `models/freshness/v3/` the API still starts,
 but analysis returns HTTP 503. Other dashboard pages are still demo-only (no backend routes yet).
 
 **Freshness model** (dataset and weights are not in git; see `data/DATASETS.md`):
@@ -178,11 +182,15 @@ but analysis returns HTTP 503. Other dashboard pages are still demo-only (no bac
 #    AgriFreshNET Processed_Data.zip -> data/raw/AgriFreshNET/Processed Data/<24 class folders>
 python -m freshness.train evaluate --dataset agrifreshnet   # session-grouped CV -> reports/freshness/evaluation_agrifreshnet.json
 python -m freshness.train evaluate --dataset fruqdb         # leave-one-item-out -> reports/freshness/evaluation_fruqdb.json
-python -m freshness.train export effb0 --train-on agrifreshnet fruqdb --version v2   # -> models/freshness/v2/ (default)
+python -m freshness.train export effb0 --train-on agrifreshnet fruqdb --version v2   # -> models/freshness/v2/
+python -m freshness.stability evaluate                    # calibration + unsupported-product check -> reports/freshness/evaluation_stability.json
+python -m freshness.stability export --version v3         # -> models/freshness/v3/ (default: calibrated, rejects unrecognised products)
 python -m freshness.inference photo.jpg   # condition, confidence, experimental score, suggested product
+python -m freshness.robustness --non-produce-dir C:\Windows\Web   # stability under blur/compression/rotation -> reports/freshness/robustness_v3.json
 ```
 
-Current results and limitations: `reports/freshness/MODEL_CARD.md`.
+Current results and limitations: `reports/freshness/MODEL_CARD.md`. Model weights are git-ignored; each model's
+`metadata.json` (training data, settings, metrics) is tracked in git.
 
 ## 8. Development Methodology
 

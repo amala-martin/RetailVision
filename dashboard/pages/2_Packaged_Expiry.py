@@ -186,7 +186,7 @@ batch_filter = st.radio(
     horizontal=True,
 )
 
-batches = api_client.get_batches()
+batches = api_client.get_batches(product_type="packaged")
 if not batches:
     st.info("No packaged batches found.")
 else:

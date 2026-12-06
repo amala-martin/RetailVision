@@ -12,8 +12,16 @@ def test_migrations_upgrade_and_downgrade(tmp_path, monkeypatch):
     try:
         config = Config(str(PROJECT_ROOT / "alembic.ini"))
         command.upgrade(config, "head")
-        tables = inspect(create_engine(db_url)).get_table_names()
-        assert {"products", "freshness_analyses"} <= set(tables)
+        insp = inspect(create_engine(db_url))
+        assert {"products", "freshness_analyses", "stock_batches"} <= set(insp.get_table_names())
+        assert {"sku", "reorder_point", "default_shelf_life_days"} <= {c["name"] for c in insp.get_columns("products")}
+        assert "batch_id" in {c["name"] for c in insp.get_columns("freshness_analyses")}
+
+        command.downgrade(config, "9f116c511ac8")  # inventory step removed; earlier tables and columns intact
+        insp = inspect(create_engine(db_url))
+        assert "stock_batches" not in insp.get_table_names()
+        assert "sku" not in {c["name"] for c in insp.get_columns("products")}
+        assert "batch_id" not in {c["name"] for c in insp.get_columns("freshness_analyses")}
 
         command.downgrade(config, "10b42c7a077e")  # one step back removes only the new table
         tables = inspect(create_engine(db_url)).get_table_names()

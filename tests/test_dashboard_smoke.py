@@ -102,7 +102,7 @@ def test_overview_live_shows_not_connected_notes_not_errors(dashboard, live_back
     at = run_page("app.py")
     assert not at.error, [e.value for e in at.error]
     notes = [c.value for c in at.caption if c.value.startswith("Not connected yet")]
-    assert len(notes) == 5  # sales analytics, inventory, batches, alerts, business health
+    assert len(notes) == 3  # sales analytics, alerts, business health (inventory + batches are connected now)
     assert any("Only **Freshness Check** is connected" in c.value for c in at.sidebar.caption)
 
 
@@ -117,3 +117,74 @@ def test_freshness_page_live_unsupported_photo_warns_and_saves_nothing(dashboard
     assert not any(s.value.startswith("Saved as check #") for s in at.success)
     assert db_session.query(FreshnessAnalysis).count() == 0
 
+
+# ---------------------------------------------------------------- inventory (live)
+
+INVENTORY_PAGE = "pages/3_Inventory.py"
+PACKAGED_PAGE = "pages/2_Packaged_Expiry.py"
+
+
+def _api_batch(dashboard, product_id, **extra):
+    from datetime import date
+
+    body = {"product_id": product_id, "quantity_received": 10, "received_date": date.today().isoformat(), **extra}
+    result = dashboard.api_client.receive_batch(body)
+    assert result is not None
+    return result
+
+
+def test_inventory_page_live_shows_batches_and_alerts(dashboard, live_backend, seeded_products):
+    from datetime import date, timedelta
+
+    dashboard.api_client.update_product(seeded_products["Tomato"], {"reorder_point": 20})
+    _api_batch(dashboard, seeded_products["Tomato"], quantity_received=12.5,
+               expiry_date=(date.today() + timedelta(days=1)).isoformat())
+    _api_batch(dashboard, seeded_products["Banana"])                      # no expiry known
+    at = run_page(INVENTORY_PAGE)
+    assert not at.error, [e.value for e in at.error]
+    assert any(h.value == "Stock Batches" for h in at.header)
+    batches_table = at.dataframe[1].value
+    assert set(batches_table["Product"]) == {"Tomato", "Banana"}
+    assert "12.5 / 12.5 kg" in set(batches_table["Remaining"])           # decimals kept, not truncated
+    assert any("Expiring soon" in w.value for w in at.warning)
+    assert any("Low stock" in w.value and "Tomato" in w.value for w in at.warning)
+    assert not any(s.value == "Inline Quantity Edit" for s in at.subheader)  # per-product edit is demo-only
+
+
+def test_inventory_page_live_receive_form_creates_batch(dashboard, live_backend, db_session, seeded_products):
+    from backend.models import StockBatch
+
+    at = run_page(INVENTORY_PAGE)
+    qty = next(n for n in at.number_input if n.label == "Quantity received")
+    qty.set_value(7.5)
+    next(b for b in at.button if b.label == "Save batch").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert not at.error, [e.value for e in at.error]
+    assert any(s.value.startswith("Saved batch B") for s in at.success)
+    assert db_session.query(StockBatch).count() == 1
+
+
+def test_packaged_page_live_ignores_produce_batches(dashboard, live_backend, seeded_products):
+    from datetime import date, timedelta
+
+    _api_batch(dashboard, seeded_products["Banana"])                      # produce batch, no expiry
+    _api_batch(dashboard, seeded_products["Biscuits"], expiry_date=(date.today() + timedelta(days=30)).isoformat())
+    at = run_page(PACKAGED_PAGE)
+    assert not at.exception, [e.value for e in at.exception]
+    table = at.dataframe[-1].value
+    assert list(table["Product"]) == ["Biscuits"]
+
+
+def test_freshness_page_live_links_check_to_batch(dashboard, live_backend, db_session, seeded_products):
+    from backend.models import FreshnessAnalysis
+
+    batch = _api_batch(dashboard, seeded_products["Tomato"])
+    at = run_page(FRESHNESS_PAGE)
+    at.selectbox[0].select("Tomato (kg)").run()
+    batch_select = next(s for s in at.selectbox if s.label.startswith("Which stock batch"))
+    batch_select.select(next(o for o in batch_select.options if o.startswith(batch["batch_code"]))).run()
+    at.file_uploader[0].upload("photo.png", png_bytes(), "image/png").run()
+    next(b for b in at.button if b.label == "Analyse").click().run()
+    assert not at.error, [e.value for e in at.error]
+    assert any(f"Linked to batch #{batch['id']}" in s.value for s in at.success)
+    assert db_session.query(FreshnessAnalysis).one().batch_id == batch["id"]

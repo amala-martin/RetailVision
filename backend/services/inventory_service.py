@@ -186,10 +186,11 @@ def list_batches(db: Session, product_id: int | None = None, status: str | None 
         query = query.where(StockBatch.product_id == product_id)
     if status is not None:
         query = query.where(StockBatch.status == status)
-    batches = list(db.scalars(query.order_by(StockBatch.received_date.desc(), StockBatch.id.desc()).limit(limit)))
     if product_kind is not None:
-        batches = [b for b in batches if product_type(b.product) == product_kind]
-    return batches
+        # Filter in SQL (same rule as product_type()) so LIMIT applies only after every filter.
+        is_fresh = func.lower(Product.category).in_(FRESH_CATEGORIES)
+        query = query.where(is_fresh if product_kind == "fresh" else ~is_fresh)
+    return list(db.scalars(query.order_by(StockBatch.received_date.desc(), StockBatch.id.desc()).limit(limit)))
 
 
 def create_batch(db: Session, data: BatchCreate, today: date | None = None) -> StockBatch:

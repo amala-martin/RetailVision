@@ -195,6 +195,96 @@ def test_product_type_filter(api):
     assert [b["product_name"] for b in packaged] == ["Biscuits"]
 
 
+# ---------------------------------------------------------------- batch list: limit after all filters
+
+@pytest.fixture
+def mixed_batches(api):
+    """3 old packaged batches (biscuits active, juice active, juice discarded) buried under 5 newer fresh ones."""
+    tom = make_product(api)
+    biscuits = make_product(api, name="Biscuits", category="snacks", unit="pc")
+    juice = make_product(api, name="Juice", category="Beverages", unit="pc")
+    b1 = make_batch(api, biscuits["id"], received_date=d(-10), expiry_date=d(2))
+    j1 = make_batch(api, juice["id"], received_date=d(-9), expiry_date=d(20))
+    j2 = make_batch(api, juice["id"], received_date=d(-8), expiry_date=d(1))
+    api.patch(f"/api/v1/batches/{j2['id']}", json={"status": "discarded"}).raise_for_status()
+    fresh = [make_batch(api, tom["id"], received_date=d(-i)) for i in range(5)]
+    return {"tom": tom, "biscuits": biscuits, "juice": juice, "b1": b1, "j1": j1, "j2": j2, "fresh": fresh}
+
+
+def ids(resp):
+    assert resp.status_code == 200, resp.text
+    return [b["id"] for b in resp.json()]
+
+
+def test_limit_applies_after_product_type_filter(api, mixed_batches):
+    m = mixed_batches
+    # Regression: the limit used to be applied before the type filter, so the 2 newest (fresh) batches
+    # filled the page and no packaged batch came back.
+    assert ids(api.get("/api/v1/batches", params={"product_type": "packaged", "limit": 2})) == \
+        [m["j1"]["id"], m["b1"]["id"]]
+    assert ids(api.get("/api/v1/batches", params={"product_type": "packaged", "limit": 1})) == [m["j1"]["id"]]
+    assert ids(api.get("/api/v1/batches", params={"product_type": "fresh", "limit": 3})) == \
+        [b["id"] for b in m["fresh"][:3]]
+
+
+def test_limit_without_type_filter_is_unchanged(api, mixed_batches):
+    m = mixed_batches
+    assert ids(api.get("/api/v1/batches", params={"limit": 3})) == [b["id"] for b in m["fresh"][:3]]
+    assert len(ids(api.get("/api/v1/batches"))) == 7  # all active batches (discarded excluded by default)
+
+
+def test_type_filter_combined_with_status(api, mixed_batches):
+    m = mixed_batches
+    assert ids(api.get("/api/v1/batches", params={"product_type": "packaged", "status": "discarded"})) == \
+        [m["j2"]["id"]]
+    assert ids(api.get("/api/v1/batches", params={"product_type": "packaged", "status": "all", "limit": 2})) == \
+        [m["j2"]["id"], m["j1"]["id"]]
+    assert ids(api.get("/api/v1/batches", params={"product_type": "fresh", "status": "discarded"})) == []
+
+
+def test_type_filter_combined_with_product_id(api, mixed_batches):
+    m = mixed_batches
+    params = {"product_id": m["juice"]["id"], "product_type": "packaged", "status": "all", "limit": 1}
+    assert ids(api.get("/api/v1/batches", params=params)) == [m["j2"]["id"]]
+    # A product that is not of the requested type yields nothing.
+    assert ids(api.get("/api/v1/batches", params={"product_id": m["tom"]["id"], "product_type": "packaged"})) == []
+
+
+def test_expiry_window_labels_batches_but_does_not_filter(api, mixed_batches):
+    # `expiring_within_days` only sets the expiry_status label (documented behaviour); it never removes batches.
+    m = mixed_batches
+    rows = api.get("/api/v1/batches", params={"product_type": "packaged", "expiring_within_days": 1, "limit": 2}).json()
+    assert [(r["id"], r["expiry_status"]) for r in rows] == [(m["j1"]["id"], "ok"), (m["b1"]["id"], "ok")]
+    rows = api.get("/api/v1/batches", params={"product_type": "packaged", "expiring_within_days": 5, "limit": 2}).json()
+    assert [(r["id"], r["expiry_status"]) for r in rows] == [(m["j1"]["id"], "ok"), (m["b1"]["id"], "expiring_soon")]
+
+
+def test_type_filter_is_case_insensitive_on_category(api):
+    upper = make_product(api, name="Apple", category="FRUIT")
+    make_batch(api, upper["id"])
+    assert [b["product_type"] for b in api.get("/api/v1/batches", params={"product_type": "fresh"}).json()] == ["fresh"]
+    assert api.get("/api/v1/batches", params={"product_type": "packaged"}).json() == []
+
+
+def test_list_batches_loads_products_in_one_query(db_session, api, mixed_batches):
+    from sqlalchemy import event
+
+    from backend.services import inventory_service
+
+    statements = []
+    engine = db_session.get_bind()
+    listener = lambda *args: statements.append(args[2])  # noqa: E731
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        db_session.expire_all()
+        batches = inventory_service.list_batches(db_session, status=None, product_kind="packaged", limit=10)
+        [b.product.name for b in batches]
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+    assert len(batches) == 3
+    assert len(statements) == 1, statements
+
+
 # ---------------------------------------------------------------- freshness link
 
 def analyse(api, **form):

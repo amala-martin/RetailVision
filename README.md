@@ -64,13 +64,13 @@ Provides a unified interface to visualise inventory information, freshness predi
 
 | Component | Technology |
 |---|---|
-| Programming Language | Python |
+| Programming Language | Python 3.11 (only supported version) |
 | Deep Learning | TensorFlow / Keras |
 | Machine Learning | Scikit-learn |
 | Computer Vision | OpenCV |
-| Deep Learning Architecture | MobileNetV3 |
+| Deep Learning Architecture | EfficientNet-B0 (frozen, ImageNet weights) + logistic-regression heads (model v3); MobileNetV3 was model v1 |
 | Data Processing | Pandas, NumPy |
-| Data Visualisation | Matplotlib, Plotly |
+| Data Visualisation | Plotly |
 | Backend | FastAPI |
 | Database | MySQL |
 | Dashboard | Streamlit |
@@ -116,8 +116,9 @@ RetailVision/
 ├── core/                 # shared config (.env) and logging
 ├── tests/                # pytest suite
 │
-├── requirements.txt      # runtime dependencies
-├── requirements-dev.txt  # + test tools
+├── requirements.txt      # full environment, single source of pinned versions
+├── requirements-dev.txt  # requirements.txt + test tools (use this for development)
+├── dashboard/requirements.txt  # dashboard-only subset, same pins
 ├── .env.example          # copy to .env
 ├── PROJECT_STATUS.md     # live progress tracker
 ├── DECISIONS.md          # architecture decision log
@@ -126,12 +127,65 @@ RetailVision/
 
 ### Setup (Windows, Python 3.11)
 
+**Python 3.11 is required** (`pyproject.toml`: `>=3.11,<3.12`); the pinned TensorFlow/NumPy/pandas set is verified only on 3.11.
+
+**Dependencies.** All versions are pinned (`==`) and were verified together. They pass `pip check` and the full test suite, and were also installed into clean virtual environments.
+- `requirements.txt` is the full environment and the **single source of versions**: API, ML and dashboard.
+- `requirements-dev.txt` = `requirements.txt` + pytest/httpx. Install this one for development and for running everything on one PC.
+- `dashboard/requirements.txt` is a dashboard-only subset (Streamlit, Plotly, pandas, requests, tzdata) with the **same pins**. Use it only for a PC that runs just the dashboard, against an API elsewhere or in demo mode.
+- `tests/test_requirements.py` fails if:
+  - the two files disagree;
+  - a module imports an undeclared package;
+  - a declared package is unused and unexplained;
+  - the installed versions differ from the pins.
+
+  To change a version, edit it in both files and re-run `pytest`.
+
 ```powershell
 py -3.11 -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt
+python -m pip check                 # should print "No broken requirements found."
 copy .env.example .env        # then set DB_PASSWORD etc.
 ```
+
+Dashboard-only PC (optional):
+
+```powershell
+py -3.11 -m venv .venv-dashboard
+.venv-dashboard\Scripts\Activate.ps1
+python -m pip install -r dashboard\requirements.txt
+$env:RETAILVISION_API_URL = "http://<api-pc>:8000"   # live mode (default); or $env:RETAILVISION_USE_MOCK = "true" for demo data
+cd dashboard; streamlit run app.py
+```
+
+#### Model files (not in Git, not installed by pip)
+
+The API needs `models/freshness/v3/model.keras` next to the tracked `models/freshness/v3/metadata.json`.
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `models/freshness/v3/model.keras` | 17,103,563 bytes | `b5a7c245426f4330bf13f40f2c0ecf904441a5f186fc5b3271d5df48aeedea41` |
+| `models/freshness/v3/metadata.json` | tracked in Git | compared by its `version` field (Git may change its line endings) |
+
+Install a verified copy with `freshness.model_store`. The file is written to a temporary name and moved into place only
+after its size and SHA-256 match, so a wrong, damaged or interrupted copy never replaces a good one.
+
+```powershell
+python -m freshness.model_store fetch --file E:\model.keras        # from a USB drive / shared folder
+python -m freshness.model_store fetch --url https://<approved-location>/model.keras
+$env:RETAILVISION_MODEL_URL = "https://..."; python -m freshness.model_store fetch   # same, URL from the variable
+python -m freshness.model_store verify                             # OK / FAILED; exit code 0 / 1
+python -m freshness.model_store info                               # expected size and SHA-256
+```
+
+- **No download location is set up yet.** Hosting the weights (for example as a GitHub Release asset or on a shared
+  drive) needs the project owner's approval; until then, get `model.keras` from the owner's PC and use `--file`.
+  For a private GitHub release, download it with `gh release download` first, then use `--file`.
+- The API never downloads anything at startup. If the file is missing or fails the checksum, the API still starts,
+  `/api/v1/health` shows `freshness_model: "unavailable"` and analysis returns HTTP 503 (the log says why).
+- Or rebuild the model from the datasets ("Freshness model" below). A rebuilt file will not have the same hash;
+  the API will refuse it as v3 until you export it under a new version.
 
 **MySQL 8.4** (one-time, as administrator): `winget install Oracle.MySQL`, then create the database and user:
 
@@ -147,7 +201,7 @@ Then:
 alembic upgrade head                              # create/upgrade tables (products, stock_batches, freshness_analyses); back up first, see docs/DATABASE.md
 python -m backend.db.seed_products                # dry run: shows target DB and what would be added
 python -m backend.db.seed_products --apply        # add the 8 model-supported products (idempotent)
-pytest                                            # run tests (uses SQLite, no MySQL needed)
+pytest                                            # run tests (SQLite, no MySQL needed; real-model tests skip if weights are absent)
 ```
 
 **Run the Real Freshness Check** (two PowerShell windows, both in the project folder):
@@ -157,9 +211,8 @@ pytest                                            # run tests (uses SQLite, no M
 .venv\Scripts\Activate.ps1
 uvicorn backend.main:app --host 127.0.0.1 --port 8000          # API docs: http://127.0.0.1:8000/docs
 
-# Window 2 — dashboard in live mode (talks to the backend; without the variable it runs in demo/mock mode)
+# Window 2 — dashboard (live mode is the default: it reads the backend at http://127.0.0.1:8000)
 .venv\Scripts\Activate.ps1
-$env:RETAILVISION_USE_MOCK = "false"
 cd dashboard                                                    # so dashboard/.streamlit/config.toml (theme) is used
 streamlit run app.py --server.address localhost                 # http://localhost:8501, only reachable from this PC
 ```
@@ -170,10 +223,44 @@ alerts, pricing, RFID and OCR still show "Not connected yet" notes (no backend r
 `404 Not Found` for them; this is expected). Check the backend with `http://127.0.0.1:8000/api/v1/health`
 (shows the database status and the loaded model, e.g. `v3`). API reference: `docs/API.md`; database: `docs/DATABASE.md`.
 
+**Live vs demo mode.**
+- *Live* (default): every figure comes from the API. The sidebar shows "Backend connected", "Backend running with
+  problems" (database or model unavailable) or "Backend not reachable". If the API is down, pages show errors and
+  no data; they never fall back to sample data.
+- *Demo*: `$env:RETAILVISION_USE_MOCK = "true"` before `streamlit run`. Every page shows a **DEMO DATA** warning
+  and the sidebar says "DEMO MODE". The figures are built-in samples and nothing is saved. Use it only for demonstrations.
+
+**Environment variables**
+
+| Variable | Used by | Default | Meaning |
+|---|---|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` / `DATABASE_URL` | API (`.env`) | see `.env.example` | MySQL connection |
+| `MAX_UPLOAD_MB` | API (`.env`) | 10 | image upload limit |
+| `RETAILVISION_API_URL` | dashboard | `http://127.0.0.1:8000` | where the API runs |
+| `RETAILVISION_USE_MOCK` | dashboard | unset = live | `true` = demo data |
+| `RETAILVISION_DISPLAY_TZ` | dashboard | this PC's zone | IANA zone for showing times, e.g. `Asia/Kolkata` |
+| `RETAILVISION_ANALYSE_TIMEOUT` | dashboard | 60 | seconds to wait for a freshness analysis |
+| `RETAILVISION_MODEL_URL` | `freshness.model_store fetch` | none | download URL for the model file |
+
+Timestamps are stored and sent by the API in UTC (`...Z`); the dashboard shows them in `RETAILVISION_DISPLAY_TZ`.
+Calendar dates (expiry, received) are never converted.
+
+**Troubleshooting**
+
+| Symptom | Cause and fix |
+|---|---|
+| Health shows `freshness_model: "unavailable"`; analysis gives 503 | `model.keras` missing or failed its checksum. Run `python -m freshness.model_store verify`, then `fetch --force --file ...` |
+| Health shows `database: "unavailable"` | MySQL not running, or wrong `.env` values. Start the MySQL84 service; check `DB_*` |
+| Dashboard sidebar: "Backend not reachable" | Start `uvicorn` (Window 1) and check `RETAILVISION_API_URL` |
+| Sidebar says "DEMO MODE" when you expected real data | `RETAILVISION_USE_MOCK` is set to true in that window: `Remove-Item Env:RETAILVISION_USE_MOCK` |
+| `pip install` fails on TensorFlow | Wrong Python. Only 3.11 is supported: `py -3.11 -m venv .venv` |
+| `test_installed_versions_match_pins` fails | The venv differs from the pins: `python -m pip install -r requirements-dev.txt` |
+
 The uploaded photo is analysed by model v3 and the result (not the photo; only its SHA-256 fingerprint and size)
 is saved in MySQL table `freshness_analyses`. Photos that do not look clearly like one of the 8 supported products are rejected (HTTP 422, nothing saved).
-Without model files in `models/freshness/v3/` the API still starts,
-but analysis returns HTTP 503. Other dashboard pages are still demo-only (no backend routes yet).
+Without a verified model file in `models/freshness/v3/` the API still starts,
+but analysis returns HTTP 503. Sales, forecast, expenses, business-health, alerts, pricing and RFID have no backend
+routes yet, so in live mode those sections stay empty (sample data only in demo mode).
 
 **Freshness model** (dataset and weights are not in git; see `data/DATASETS.md`):
 
@@ -219,11 +306,17 @@ The project will be developed incrementally through the following stages:
 
 ## 10. Current Development Status
 
-**Phase 1: Software Development**
+Status on 2026-12-13 (details and evidence: `reports/project/RETAILVISION_IMPLEMENTATION_STATUS.md`).
 
-Currently focusing on dataset collection, exploration, preprocessing and the development of the AI-based freshness detection component.
-
-Subsequent phases will involve business analytics, dynamic pricing, dashboard integration and IoT implementation.
+| Area | Status |
+|---|---|
+| Freshness model v3 (EfficientNet-B0 features + calibrated heads; Fresh / Semi-Fresh / Rotten; 8 products) | Implemented and evaluated (`reports/freshness/MODEL_CARD.md`). The 0-100 score is an experimental heuristic |
+| Freshness API + MySQL storage + dashboard page | Implemented and tested |
+| Products, stock batches, inventory, expiry/low-stock alerts (API + dashboard) | Implemented and tested |
+| Phase 1 stabilisation: batch filtering, UTC timestamps, dependency files, model checksum/install tool, live-by-default dashboard | Implemented and tested. Hosting the model file is **blocked** until the owner approves a storage location |
+| Sales analytics, forecasting, dynamic pricing, expenses, MSME health, alerts, RFID, expiry OCR | Not implemented in the backend; dashboard pages exist with demo data only |
+| Shelf-life estimation, damage area measurement | Not implemented (needs data and validation) |
+| IoT hardware (ESP32-S3, sensors, RFID) | Bought, not wired; no firmware or integration yet |
 
 ## 11. Future Enhancements
 

@@ -1,6 +1,6 @@
 # RetailVision AI — Project Status
 
-**Last verified:** 2026-12-06
+**Last verified:** 2026-12-13 (Phase 1 stabilisation; see §7 audit log)
 **Current phase:** Phase 2 (roadmap in `reports/project/IMPLEMENTATION_ROADMAP.md`) — Real Freshness Check working end to end → next: owner review, then Phase 1 model stabilisation or Phase 3 inventory
 **Branches:** `feature/phase1-foundations` (foundations), `feature/freshness-model-v1` (dataset + model v1), `feature/agrifreshnet-model-v2` (AgriFreshNET + model v2), `feature/retailvision-upload` (merge with dashboard + Phase 2, current; Phase 2 changes uncommitted)
 **Overall progress:** ~20% (foundations, freshness model, first end-to-end flow: upload → model → MySQL → dashboard)
@@ -58,7 +58,7 @@ A feature is VERIFIED only when it has been run and checked end to end.
 | # | Module | Status | Notes |
 |---|---|---|---|
 | 0 | Repository audit | VERIFIED | This document |
-| 1 | Environment, config, logging, deps | TESTED | `.venv` (Py 3.11), pinned `requirements*.txt`, `core/config.py`, `core/logging_config.py`, `.env.example` |
+| 1 | Environment, config, logging, deps | VERIFIED | `.venv` (Py 3.11); `requirements.txt` (single source of pins), `requirements-dev.txt`, `dashboard/requirements.txt` (same pins), enforced by `tests/test_requirements.py`; clean installs from PyPI verified 2026-12-13. Model weights: `python -m freshness.model_store fetch/verify` (SHA-256); **hosting BLOCKED** on owner approval |
 | 2 | Dataset research and acquisition | IN PROGRESS | FruQ-DB and **AgriFreshNET** ready for training. AgriFreshNET: 5,174 originals + 8,896 augmented copies, 101 capture sessions, 17 label-conflicting duplicates removed (`data/DATASETS.md`). Other candidates not yet researched |
 | 3 | Freshness classifier | TESTED (prototype) | **v3 (default, 2026-12-06)** = v2 + calibration + unsupported-product rejection + EXIF orientation. EfficientNet-B0 + LR, trained on both datasets, with a product head. Held-out acc 49.0% / macro-F1 0.498 / rotten→fresh 4.4% (AgriFreshNET sessions); 50.8% / 0.486 / 7.4% (FruQ-DB items). Product identification 98.6%. Unsupported check: catches 55% of unseen unsupported fruit, wrongly rejects 4.5% / 10.5% of supported photos; lookalikes (kaki, grapefruit) usually missed. **Not validated on own shop photos** (`reports/freshness/MODEL_CARD.md`) |
 | 4 | Freshness score (0–100) | TESTED (experimental heuristic) | `freshness/scoring.py`, now on calibrated probabilities (v3: ECE 0.42 → 0.05 / 0.13 cross-fitted). Separates rotten well (AUC 0.92 / 0.89), fresh vs rest moderately (0.78 / 0.74). Scores cluster in the middle (fresh mean ~61); bands not re-tuned |
@@ -70,7 +70,7 @@ A feature is VERIFIED only when it has been run and checked end to end.
 | 10 | MSME business health | NOT STARTED | Label availability unknown |
 | 11 | Backend (FastAPI) | IN PROGRESS | v0.3.0. Routes: health (DB + loaded model), products CRUD (no delete), batches, inventory, inventory summary, freshness analyze/history (product/batch filters). Consistent errors (409/422/503, no leaked internals). Verified live with model v3 + MySQL (2026-12-06). No authentication yet. Docs: `docs/API.md` |
 | 12 | Database (MySQL) | VERIFIED | MySQL 8.4.9, DB `retailvision`, migration head `a3bc3e472ea6` (tables products, stock_batches, freshness_analyses), `alembic check` clean, CHECK constraints verified on MySQL. Backup taken before migration (`backups/`, git-ignored). Docs: `docs/DATABASE.md` |
-| 13 | Dashboard (Streamlit) | IN PROGRESS | **Live:** Freshness Check (+ optional batch link), Inventory (stock from batches, KPIs, expiry/low-stock/freshness alerts, receive stock, stock count/discard, product settings), Packaged Expiry batch list/create. Overview's inventory/batch cards live. Still MOCK / DEMO ONLY: sales, forecast, expenses, business health, alerts, pricing, RFID, OCR |
+| 13 | Dashboard (Streamlit) | IN PROGRESS | **Live:** Freshness Check (+ optional batch link), Inventory (stock from batches, KPIs, expiry/low-stock/freshness alerts, receive stock, stock count/discard, product settings), Packaged Expiry batch list/create. Overview's inventory/batch cards live. **Live mode is the default (2026-12-13, D-47)**; demo data only with `RETAILVISION_USE_MOCK=true`, labelled DEMO DATA on every page. No backend yet (demo only): sales, forecast, expenses, business health, alerts, pricing, RFID, OCR |
 | 14 | IoT | NOT STARTED | ESP32, DHT22, RFID, load cell, LCD: **no hardware connected, nothing simulated as real**. Integration points prepared only as data fields (`entered_by` = rfid/api on batches). See §8 |
 | 15 | Testing | IN PROGRESS | pytest suite (count in latest audit log entry) incl. inventory API rules, migration up/down, DB-failure rollback, corrupted model file, unsupported-photo UI, live-mode dashboard pages via AppTest. Offline model robustness report `reports/freshness/robustness_v3.json`. Real-world (shop photo) validation: NOT DONE |
 | 16 | Deployment | NOT STARTED | |
@@ -94,7 +94,7 @@ Image → freshness prediction → freshness score → stored result → dashboa
 ---
 
 ## 4. Blockers
-None.
+- BLOCKED (external approval): hosting `models/freshness/v3/model.keras` (GitHub Release asset or shared drive). The checksum-verified install tool is ready; until a location is approved, copy the file from the owner's PC and run `python -m freshness.model_store fetch --file <path>`.
 
 ## 5. Bugs
 - FIXED 2026-11-20: feature cache saved paths as an object array, so reloading failed (`allow_pickle=False`). Now saved as strings.
@@ -128,6 +128,19 @@ Hardening: DB errors → 503/409 with safe messages and rollback, `/health` repo
 DB-failure tests. Offline robustness of v3 (`reports/freshness/robustness_v3.json`). Inventory foundation implemented and
 migration `a3bc3e472ea6` applied to MySQL after a backup; existing 8 products and 7 freshness checks preserved.
 Full suite: **181 passed, 0 failed, 0 skipped** (pytest, 2026-12-06).
+
+**2026-12-13 (Phase 1 stabilisation, not committed):**
+- Batch filtering before pagination verified (31 inventory tests).
+- UTC timestamp policy (D-44), with DST tests.
+- Dependency files aligned and enforced (D-45).
+- Checksum-verified model install tool (D-46). **Model hosting BLOCKED** on owner approval.
+- Dashboard live by default with a DEMO DATA banner (D-47); Sales page live-mode crash fixed.
+
+Results:
+- Full suite: **301 passed, 0 failed, 0 skipped**.
+- Clean `--no-cache-dir` installs of both requirement sets verified.
+- Backend (model v3, MySQL ok) and dashboard verified read-only.
+- Details: `reports/project/RETAILVISION_IMPLEMENTATION_STATUS.md`.
 
 ## 8. Hardware / IoT integration status
 | Component | Status |

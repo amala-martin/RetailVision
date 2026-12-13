@@ -240,7 +240,7 @@ RetailVision/
 ├── reports/freshness/        # MODEL_CARD.md, evaluation_*.json, robustness_v3.json
 ├── reports/project/          # audits, plans, phase reports, this document
 ├── docs/API.md, docs/DATABASE.md
-├── tests/                    # 18 pytest files, 188 tests (see §12)
+├── tests/                    # 22 pytest files, 301 tests (see §12)
 ├── business/, pricing/, notebooks/   # EMPTY placeholders (.gitkeep only)
 ```
 
@@ -313,10 +313,23 @@ The checks run in this order:
 **Two modes:**
 | Mode | Default? | How set | Data source |
 |---|---|---|---|
-| Demo (mock) | **yes**, if the variable is unset | `RETAILVISION_USE_MOCK` unset or `true` | `dashboard/mock_data.py` (in-memory, resets on restart) |
-| Live | no | `$env:RETAILVISION_USE_MOCK="false"` | the API at `RETAILVISION_API_URL` (default `http://127.0.0.1:8000`) |
+| Live | **yes** (since 2026-12-13, D-47) | `RETAILVISION_USE_MOCK` unset, `false`, or any unrecognised value (then a sidebar warning) | the API at `RETAILVISION_API_URL` (default `http://127.0.0.1:8000`) |
+| Demo (mock) | no; must be requested | `$env:RETAILVISION_USE_MOCK="true"` (also `1`, `yes`, `on`) | `dashboard/mock_data.py` (in-memory, resets on restart) |
 
-The sidebar shows which mode is active.
+- **Demo mode:** every page shows a "**DEMO DATA** — not your shop's records" warning at the top (also on the login
+  screen), and the sidebar says "DEMO MODE — sample data only".
+- **Live mode:** the sidebar shows the API health (`GET /api/v1/health`, cached 10 s):
+  - "Backend connected · database ok · freshness model v3";
+  - "running with problems" (database or model unavailable);
+  - "not reachable" / HTTP error.
+- **A failed live call never falls back to sample data.** It shows an error and returns no data.
+  - The Overview shows one error instead of KPI cards when the API is unreachable.
+  - Revenue/alerts show "Not available" when their routes are missing.
+  - "All caught up" / "All items are above their reorder points" are not shown after a failed call.
+- Tests: `tests/test_dashboard_modes.py`. They cover:
+  - every page in demo, live, unreachable and HTTP-500 cases;
+  - sample-data functions are patched to fail in live tests;
+  - the default comes from a fresh interpreter.
 
 How it talks to the backend:
 - Every call goes through `dashboard/api_client.py`, which adds the `/api/v1` prefix.
@@ -366,8 +379,8 @@ erDiagram
         varchar sku UK "nullable"
         decimal reorder_point "nullable, >= 0"
         int default_shelf_life_days "nullable, > 0"
-        datetime created_at
-        datetime updated_at
+        datetime created_at "UTC (see 7.1)"
+        datetime updated_at "UTC (see 7.1)"
     }
     stock_batches {
         int id PK
@@ -384,8 +397,8 @@ erDiagram
         varchar status "active | depleted | discarded"
         varchar entered_by "manual | ocr | rfid | api"
         varchar notes
-        datetime created_at
-        datetime updated_at
+        datetime created_at "UTC (see 7.1)"
+        datetime updated_at "UTC (see 7.1)"
     }
     freshness_analyses {
         int id PK
@@ -426,6 +439,35 @@ erDiagram
 - *Stock* is never stored separately: it is the sum of `quantity_remaining` over `status='active'` batches.
 - *Expiry status* is computed when read, so it can't go stale.
 - *Freshness history* per batch: `GET /freshness/analyses?batch_id=…`.
+
+### 7.1 Timestamp policy: UTC (D-44, Phase 1 task 2, 2026-12-13, not yet committed)
+| Rule | How it is enforced |
+|---|---|
+| All timestamp columns (`products.created_at/updated_at`, `stock_batches.created_at/updated_at`, `freshness_analyses.created_at`) hold **naive UTC** in MySQL `DATETIME` (DATETIME has no time zone of its own) | `backend.db.base.utc_now()` is the Python default on insert and the `onupdate` value. It no longer depends on the server's time zone |
+| Server defaults (`now()`) are UTC for the app | App MySQL sessions run `SET time_zone = '+00:00'` (`backend/db/session.py`). SQLite's `CURRENT_TIMESTAMP` is always UTC. **Other clients (Workbench, mysql CLI) still use the server zone (IST)** |
+| API timestamps are unambiguous UTC | `backend.schemas.common.UTCDateTime`: naive → UTC, aware → converted. Serialised as `2026-12-13T04:30:27Z` (freshness, batch, latest-check and inventory-row fields) |
+| Dashboard shows the shop's time | `dashboard/time_display.py`; zone from `RETAILVISION_DISPLAY_TZ` (IANA name, e.g. `Asia/Kolkata`), default: the PC's local zone. `components.format_date` converts UTC timestamps before taking the day |
+| Calendar dates are not timestamps | `received_date`, `expiry_date`, `manufactured_date` are `DATE` values, never converted; "today" for expiry is the API host's local calendar date (`date.today()`) |
+
+**Why there is no migration:**
+- The column types and server defaults are unchanged.
+- Only the values the app writes, and the session time zone, changed.
+- `alembic` migrations are untouched.
+
+**Historical data (not modified):**
+| Rows | Stored times | Treatment |
+|---|---|---|
+| 7 `freshness_analyses` rows | UTC, because Python `utc_now` was already used | Correct as they are |
+| 0 `stock_batches` rows | none | Nothing to fix |
+| 8 `products` rows | `created_at`/`updated_at` = 2026-12-05 23:01:37, written by the old server default in MySQL's zone (`SYSTEM` = India Standard Time) | **Left unchanged.** They are very probably IST, which is 17:31:37 UTC, just before the first freshness check at 17:32:23 UTC. But they were not shifted, because the offset is inferred, not recorded |
+
+The product timestamps are not returned by any API endpoint, so no response mixes the two meanings. They change to UTC on the next edit of each product.
+
+**Verified on the local MySQL 2026-12-13 (read-only, plus a TEMPORARY table that is dropped):**
+- An app session reports `time_zone = +00:00` and `NOW() = UTC_TIMESTAMP()`. A plain session reports `SYSTEM`, with NOW() 5 h 30 min ahead.
+- A `DEFAULT (now())` column in the temporary table received UTC.
+- Real rows are unchanged.
+- The live API (real MySQL) returned `created_at` values ending in `Z`, and `/health` reported database ok.
 
 ---
 
@@ -737,7 +779,20 @@ Run on 2026-12-12 (`pytest`, SQLite test databases, stub model plus the real mod
 
 **Re-run after the Phase 1 batch-filter fix (2026-12-12): 188 passed, 0 failed, 0 errors, 0 skipped, 89.6 s.** inventory_api now has 31 tests.
 
-Tests per file: inventory_api 24 · freshness_scoring 21 · dashboard_smoke 18 · dashboard_api_client 16 ·
+**Re-run after the UTC timestamp change (2026-12-13): 204 passed, 0 failed, 0 skipped, 142.0 s.** It adds `tests/test_timestamps.py` (16 tests): utc_now, conversion of naive and aware values, MySQL session option (string and URL object), product/batch/freshness timestamps, the SQLite server-default fallback, `Z` serialisation, UTC ordering and comparisons, calendar-date expiry across midnight, and dashboard display-zone conversion.
+
+**Re-run after dependency standardisation (2026-12-13): 232 passed, 0 failed, 0 skipped.**
+- It adds `tests/test_requirements.py` (28 tests): pins agree, every import is declared, every declared package is used or explained, installed versions equal the pins, Python 3.11, and the time-zone database is present.
+- The same 232 passed in the project `.venv` (141.8 s) **and** in a clean virtual environment freshly installed from `requirements-dev.txt` (168.6 s, real v3 model loaded).
+
+**Re-run after Phase 1.4–1.6 (2026-12-13): 301 passed, 0 failed, 0 skipped, 245.9 s** (project `.venv`).
+- New: `tests/test_model_store.py` (23: checksum, install, corrupted/truncated/oversized/interrupted/HTTP 404/unreachable, CLI exit codes, loader refusal).
+- New: `tests/test_dashboard_modes.py` (40: default mode in a fresh interpreter, demo banner on every page, live pages with sample-data functions forbidden, backend unreachable, HTTP 500).
+- `tests/test_timestamps.py` +6: daylight-saving transitions and the local date near midnight.
+- The new live-mode page test found and fixed a Sales-page crash in live mode.
+- In a fresh venv installed with `--no-cache-dir` from `requirements-dev.txt`: 301 collected, pytest exit code 0. The model/inference/requirements files reported 0 skipped.
+
+Tests per file (as of 2026-12-12; later additions listed above): inventory_api 24 · freshness_scoring 21 · dashboard_smoke 18 · dashboard_api_client 16 ·
 freshness_preprocessing 14 · agrifreshnet 12 · freshness_api 11 · freshness_schemas 10 · freshness_service 10 ·
 models 10 · freshness_inference 9 · freshness_dataset 5 · freshness_stability 5 · products_api 5 · app_startup 4 ·
 config 3 · health 3 · migrations 1.
@@ -804,11 +859,18 @@ config 3 · health 3 · migrations 1.
 2. **Freshness accuracy ~50%, never validated in a shop.** The Semi-Fresh class is barely better than chance. It must not drive automatic pricing.
 3. **Unsupported produce often accepted.** Lookalikes like mango, kaki or grapefruit can get a confident, wrong result. The 0.90 threshold was tuned on the same held-out data it was reported on, so the reported rates are optimistic.
 4. **No sales or stock-movement ledger.** Stock goes down only through manual counts, with no history of why. Not suitable for financial records.
-5. **Model weights exist only on this PC** (git-ignored, no download or registry). A fresh clone cannot run freshness checks until the model is retrained (datasets needed) or the files are copied.
+5. **Model weights are not hosted anywhere yet** (partly fixed 2026-12-13, Phase 1.4; not committed).
+   - `freshness/model_store.py` records v3's size and SHA-256 and installs a verified copy from a file or URL (§16.2).
+   - The API refuses a v3 file that fails the check.
+   - **Still open, blocked on owner approval:** there is no approved download location (GitHub Release asset or shared drive). Until then, a fresh clone needs a copy of `model.keras` from the owner's PC (USB/shared folder) and `fetch --file`.
 
 ### Medium
-6. **Demo mode is the default** when `RETAILVISION_USE_MOCK` is unset. It is easy to show fake numbers by mistake. Pages 4–6 are entirely mock data.
-7. **Inconsistent timestamps:** `freshness_analyses.created_at` is UTC, while products/batches use MySQL server local time.
+6. ~~Demo mode is the default~~ **Fixed 2026-12-13 (Phase 1.5; not committed).** Live mode is the default; demo mode needs `RETAILVISION_USE_MOCK=true` and is labelled on every page (§6, D-47).
+   - **Still open:** pages 4–6 have no backend, so in live mode they show only "Not connected yet"/"not available" messages.
+   - When the API is down, the Inventory page lists one connection error per section (7), which is honest but noisy.
+   - Also fixed: the Sales page crashed in live mode (`KeyError: 'base_price'`; live products have `selling_price`).
+7. ~~Inconsistent timestamps~~ **Fixed 2026-12-13 (Phase 1, task 2; not yet committed).** All app-written timestamps are now UTC, and the API marks them with `Z` (§7.1).
+   - **Still open:** the 8 legacy `products` rows keep their original IST times (not shifted; not exposed by the API), and non-app MySQL clients still see `NOW()` in IST.
 8. **Lost updates:** two users editing the same batch overwrite each other (no version column).
 9. ~~`list_batches` applied `limit` before the product-type filter~~ **Fixed 2026-12-12 (Phase 1, task 1; not yet committed).**
    - The fresh/packaged filter now runs in SQL (`lower(products.category) [NOT] IN ('fruit','vegetable')`), so `LIMIT` comes after every filter.
@@ -816,7 +878,11 @@ config 3 · health 3 · migrations 1.
    - The statement also ran as a read-only query on the local MySQL.
    - **Still open:** `inventory_summary` loads up to 10,000 active batches into memory.
 10. **Single-process inference behind a lock.** One analysis at a time, and TensorFlow memory lives inside the API process (not measured). Fine for one shop PC, not for many users.
-11. **Dependency drift:** `dashboard/requirements.txt` pins older versions (Streamlit 1.44, pandas 2.2) than `requirements.txt` (1.67, 3.1). Installing the wrong file gives a different app.
+11. ~~Dependency drift~~ **Fixed 2026-12-13 (Phase 1, task 3; not yet committed).**
+    - `dashboard/requirements.txt` used to pin Streamlit 1.44.1, Plotly 6.0.1, pandas 2.2.3, requests 2.32.3 and Pillow 11.1.0. It is now a dashboard-only subset with the same pins as `requirements.txt`.
+    - `scipy` was imported but not declared; it is now declared. `tzdata` was undeclared and is needed by `zoneinfo` on Windows; it is now declared. `matplotlib` was never imported and is removed.
+    - `tests/test_requirements.py` keeps the files consistent (§16.1).
+    - **Still open:** only direct dependencies are pinned. A clean install on 2026-12-13 received newer transitive versions than the owner's `.venv`, e.g. Keras 3.16.0 vs 3.15.1 and protobuf 7.37.0 vs 7.36.2. All tests, including the real-model load, passed with both.
 12. **Hardware risks:**
     - The camera and octal PSRAM use many ESP32 pins.
     - The 5 V LCD and the 3.3 V-only RC522 need care with voltages.
@@ -826,7 +892,7 @@ config 3 · health 3 · migrations 1.
     - The model has never seen OV3660 images.
 
 ### Low
-13. **Outdated documentation in `README.md`:** the tech table says "MobileNetV3" (the current model is EfficientNet-B0); §10 "Current Development Status" still describes early dataset work; the project tree lists `business/`, which is empty.
+13. ~~Outdated `README.md`~~ **Fixed 2026-12-13:** tech table (EfficientNet-B0), §10 status, setup, modes, environment variables and troubleshooting are current. **Still open:** the project tree lists `business/` and `pricing/`, which are empty.
 14. **Duplicate logic:**
     - Display names (Mild → Semi-Fresh) are defined in `backend/services/freshness_service.py`, `dashboard/freshness_view.py` and `dashboard/mock_data.py`.
     - "fresh vs packaged" is derived from category in several places.
@@ -847,7 +913,7 @@ The order follows the requested phases, with two adjustments the code suggests:
 
 | Phase | Objectives | Files / modules | Depends on | Steps | Tests | Done when |
 |---|---|---|---|---|---|---|
-| **1. Stabilise** | Fix known debt; make the repo reproducible | `README.md`, `inventory_service.py` (limit bug), timestamps, `dashboard/requirements.txt`, model-weights distribution | none | ~~Fix list_batches filter order~~ (done 2026-12-12); standardise UTC; unify requirements; document/store weights (release asset or shared drive + checksum); default dashboard to live, with a clear demo banner; push the branch / open a PR | Regression tests for each fix | Fresh clone + documented steps reproduce a working app; README accurate |
+| **1. Stabilise** | Fix known debt; make the repo reproducible | `README.md`, `inventory_service.py` (limit bug), timestamps, `dashboard/requirements.txt`, model-weights distribution | none | ~~Fix list_batches filter order~~ (done 2026-12-12); ~~standardise UTC~~ (done 2026-12-13); ~~unify requirements~~ (done 2026-12-13); ~~checksum-verified model install tool~~ (done 2026-12-13); **host the weights: blocked on owner approval**; ~~default dashboard to live, with a clear demo banner~~ (done 2026-12-13); commit + push the branch / open a PR | Regression tests for each fix | Fresh clone + documented steps reproduce a working app; README accurate |
 | **2. Real-world AI validation** | Know true shop accuracy; improve the model | `freshness/` (new eval script for a labelled folder), new `data/annotations/shop_*.csv` | Shop photos | Collect 100–300 labelled photos (incl. mango, lookalikes, non-produce); measure accuracy, false accepts and false rejects; then add shop photos to training, grouped by delivery; add mango if it is sold | Held-out shop test set; no leakage between photo sessions | Report with real numbers; decision whether accuracy is good enough to show the label |
 | **3. Complete inventory** | Make the batch model production-safe | `backend/models/` (stock_movements, suppliers), `inventory_service.py`, Inventory page | Phase 1 | Movement ledger for every quantity change (reason, user, time); optimistic locking; supplier table; add-product UI; persisted alerts with acknowledge | Ledger always sums to batch quantities; concurrency test | Every stock change is traceable |
 | **4. Sales + FEFO** | Record sales; deduct stock automatically | `backend/models/sale.py`, `services/sales_service.py`, `api/sales.py`, Sales page live | Phase 3 | Sales table (line items, price, time); FEFO allocation across batches; returns/voids; CSV import; `/analytics/sales` | FEFO unit tests (multi-batch, partial, insufficient stock), totals reconcile | Selling 12 kg of mango draws from the earliest-expiring batch and the history shows it |
@@ -868,7 +934,8 @@ Prerequisites: Python 3.11, MySQL 8.4 (service `MySQL84`), Git. Commands are for
 cd "D:\Main Project\RetailVision"
 py -3.11 -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt
+python -m pip check              # "No broken requirements found."
 copy .env.example .env            # then edit .env: DB_PASSWORD etc. (never commit .env)
 
 # Database (back up before migrating; see docs/DATABASE.md)
@@ -876,17 +943,18 @@ alembic upgrade head              # products, stock_batches, freshness_analyses
 python -m backend.db.seed_products          # dry run
 python -m backend.db.seed_products --apply  # add the 8 supported products (idempotent)
 
-# Model files: models\freshness\v3\model.keras must exist (git-ignored). To rebuild from datasets:
-#   python -m freshness.stability evaluate ; python -m freshness.stability export --version v3
+# Model files: models\freshness\v3\model.keras (git-ignored, 17,103,563 bytes). Install a verified copy (§16.2):
+python -m freshness.model_store fetch --file E:\model.keras   # or --url <approved location>; refuses a wrong file
+python -m freshness.model_store verify                        # OK = SHA-256 b5a7c245...aeedea41
 
 # Window 1: backend
 .venv\Scripts\Activate.ps1
 uvicorn backend.main:app --host 127.0.0.1 --port 8000
 # wait for "Freshness model v3 ready"; check http://127.0.0.1:8000/api/v1/health ; docs at /docs
 
-# Window 2: dashboard in live mode
+# Window 2: dashboard (live mode is the default; $env:RETAILVISION_USE_MOCK = "true" only for demo data)
 .venv\Scripts\Activate.ps1
-$env:RETAILVISION_USE_MOCK = "false"
+$env:RETAILVISION_DISPLAY_TZ = "Asia/Kolkata"   # optional; default = this PC's time zone
 cd dashboard
 streamlit run app.py --server.address localhost    # http://localhost:8501
 
@@ -897,7 +965,82 @@ pytest
 
 ---
 
+### 16.1 Dependency management (Phase 1 task 3, 2026-12-13)
+| File | Purpose | Install when |
+|---|---|---|
+| `requirements.txt` | Full environment (API, ML, dashboard). **Single source of versions**, all `==` | Always (through the dev file) |
+| `requirements-dev.txt` | `-r requirements.txt` + pytest, httpx | Development and single-PC use |
+| `dashboard/requirements.txt` | Dashboard-only subset: streamlit, plotly, pandas, requests, tzdata, **same pins** | A PC that runs only the dashboard (demo mode or remote API) |
+
+- **Python 3.11 only.** `pyproject.toml` says `>=3.11,<3.12`. The set was verified on 3.11.9.
+- **Versions verified together:** TensorFlow 2.21.0, NumPy 2.4.6, SciPy 1.17.1, scikit-learn 1.9.1, pandas 3.1.1, Streamlit 1.67.0, Plotly 7.1.0, FastAPI 0.165.0, SQLAlchemy 2.1.9, PyMySQL 1.2.4.
+- **Packages needed but never imported**, each explained in `tests/test_requirements.py`: uvicorn (server), python-multipart (upload form parsing), PyMySQL (named in the DB URL), cryptography (MySQL 8 authentication), tzdata (time zones on Windows), httpx (test client).
+- **No lock file or dependency manager.** Transitive packages are not pinned (see §14 item 11).
+
+**Second clean install (2026-12-13, after Phase 1.4–1.5, `pip install --no-cache-dir`, so every package was downloaded from PyPI):**
+- Full env: exit 0, 87 packages, `pip check` clean. Installed exactly: tensorflow 2.21.0, numpy 2.4.6, pandas 3.1.1, scipy 1.17.1, streamlit 1.67.0, tzdata 2026.6, fastapi 0.165.0, SQLAlchemy 2.1.9, PyMySQL 1.2.4, plotly 7.1.0, pytest 9.2.0, httpx 0.28.1. Transitive: keras 3.16.0, protobuf 7.37.0. Tests: 301 collected, exit 0.
+- Dashboard-only env: exit 0, 35 packages, `pip check` clean. It contains no TensorFlow, FastAPI, SQLAlchemy, PyMySQL, SciPy, scikit-learn, OpenCV, pytest or httpx. `uvicorn` 0.56.0 is present, pulled in by Streamlit 1.67 itself. All dashboard modules import; `USE_MOCK` defaults to False.
+
+**First clean-environment verification (2026-12-13, Windows 11, Python 3.11.9, packages from PyPI or the pip cache):**
+| Check | Full env (`requirements-dev.txt`) | Dashboard-only env (`dashboard/requirements.txt`) |
+|---|---|---|
+| Install | exit 0, 90 packages | exit 0, 37 packages |
+| `pip check` | No broken requirements | No broken requirements |
+| Tests | 232 passed, 0 skipped | n/a (no pytest installed) |
+| Startup | `uvicorn` on port 8011: model v3 ready; `/health` = ok, database ok (real MySQL, GET requests only) | `streamlit run app.py` live mode: `/_stcore/health` = ok; all dashboard modules imported; live calls returned 8 products / 0 batches from that API |
+
+### 16.2 Model file distribution (Phase 1.4, 2026-12-13; D-46)
+
+**What inference needs** (from `freshness/inference.py`): `models/freshness/v3/model.keras` and `models/freshness/v3/metadata.json`. Nothing else is loaded from disk; EfficientNet-B0 is inside `model.keras`.
+
+| File | In Git? | Size | SHA-256 | Check |
+|---|---|---|---|---|
+| `model.keras` | no (git-ignored) | 17,103,563 bytes | `b5a7c245426f4330bf13f40f2c0ecf904441a5f186fc5b3271d5df48aeedea41` | size + SHA-256, recorded in `freshness/model_store.py` |
+| `metadata.json` | yes | 24,026 bytes on this PC | `82e0a0e5…e13531` on this PC (Git may change line endings on other PCs) | its `version` field must be `v3` |
+
+`metadata.json` says `version: v3`, backbone EfficientNetB0, created 2026-12-06T10:46:52Z, seed 42, freshness temperature 9.4868.
+The v2 file happens to have the same byte size (same architecture), so size alone is not enough. That is why the SHA-256 is checked.
+
+**How `python -m freshness.model_store fetch` works:**
+1. If the current file already verifies, nothing is done (`--force` re-installs).
+2. Source: `--file PATH`, `--url URL`, or `RETAILVISION_MODEL_URL`. The URL can be `https://`, `http://` or `file://`.
+3. The file is streamed into `models/freshness/v3/.model.keras.<random>.part`. The transfer stops early if:
+   - the announced length is wrong;
+   - more bytes arrive than expected.
+4. Size and SHA-256 are compared with the recorded values. If they match, `os.replace` moves the file into place in one atomic step (same folder).
+5. On any failure, the temporary file is deleted and the existing file is left untouched. Failures covered: wrong hash, truncated, oversized, HTTP error, unreachable host, connection reset, Ctrl+C.
+6. Exit codes:
+   - 0: verified;
+   - 1: rejected or missing;
+   - 2: could not obtain (no source, network error, bad URL).
+
+**At API startup**, `FreshnessPredictor` re-checks the size and SHA-256 of any version listed in `KNOWN_ARTIFACTS`:
+- On a mismatch, it raises `ModelNotAvailableError`. The API still starts: health shows `freshness_model: unavailable`, and analysis returns 503.
+- Unlisted versions (newly trained ones) load with a logged "unverified" warning.
+- The API never downloads anything.
+
+**Verified on 2026-12-13:**
+- `tests/test_model_store.py` (23 tests, including a real local HTTP server).
+- CLI run on a copy of the real 17 MB file in a scratch folder:
+  - `verify` on an empty folder gave exit 1;
+  - a one-byte-corrupted copy was rejected (exit 1, folder unchanged);
+  - a `file://` install gave exit 0;
+  - a forced corrupted copy over the valid file was rejected, and the valid file was kept (SHA-256 unchanged, no `.part` left).
+- The real v3 model then loaded through the checked path and predicted one AgriFreshNET banana image: Fresh, product Banana.
+  - This is a smoke test only. That image may be in the training data.
+
+**Hosting: blocked on owner approval.** No file was uploaded anywhere. The owner must choose one of these:
+- (a) a GitHub Release asset on `amala-martin/RetailVision`.
+  - A release on a private repo needs `gh release download` with the user's own login, then `fetch --file`.
+  - For a public repo, the asset URL works directly with `--url`.
+- (b) a shared drive/folder: download the file, then `fetch --file`.
+- (c) a USB copy.
+
+After uploading, publish the URL in the README. The SHA-256 above stays the trust anchor.
+
 ## 17. Git and development status
+
+**Update 2026-12-13:** HEAD `fc54e6a` (fix: apply batch type filtering before pagination), equal to `origin/feature/retailvision-upload` (pushed and verified 2026-12-12). All Phase 1 work after that (tasks 2–6) is **uncommitted** in the working tree. Local `main` is 3 commits behind `origin/main` (not fetched since). The table below is the original 2026-12-12 audit snapshot.
 
 As of 2026-12-12, from local Git. **Not fetched:** remote information is as of the last fetch.
 

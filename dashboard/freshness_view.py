@@ -12,8 +12,10 @@ Rules (see reports/project/NEXT_IMPLEMENTATION_PLAN.md §4.4):
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
+
+import time_display
 
 DISPLAY_NAMES = {"Fresh": "Fresh", "Mild": "Semi-Fresh", "Rotten": "Rotten"}
 DISPLAY_ORDER = ("Fresh", "Semi-Fresh", "Rotten")
@@ -43,17 +45,12 @@ class FreshnessResponseError(ValueError):
 
 
 def _parse_time(value: Any) -> datetime | None:
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return time_display.parse_api_datetime(value)
 
 
 def format_local_time(value: datetime | None) -> str:
-    return value.astimezone().strftime("%d %b %Y, %H:%M:%S") if value else "—"
+    """API (UTC) time shown in the display time zone (config.DISPLAY_TIMEZONE, default local)."""
+    return time_display.format_local_time(value)
 
 
 def map_freshness_response(raw: dict[str, Any]) -> dict[str, Any]:

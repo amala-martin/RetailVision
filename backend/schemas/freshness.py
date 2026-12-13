@@ -1,9 +1,11 @@
 """Response schema for freshness analyses (contract approved in NEXT_IMPLEMENTATION_PLAN.md §8)."""
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from backend.schemas.common import UTCDateTime, as_utc
 
 
 class Probabilities(BaseModel):
@@ -29,7 +31,7 @@ class FreshnessAnalysisOut(BaseModel):
     )})
 
     id: int
-    created_at: datetime = Field(description="UTC time the analysis was saved")
+    created_at: UTCDateTime = Field(description="UTC time the analysis was saved")
     product_id: int | None = Field(description="Product selected by the user, if any")
     product_name: str | None
     batch_id: int | None = Field(None, description="Stock batch photographed, if the user linked one")
@@ -50,4 +52,4 @@ class FreshnessAnalysisOut(BaseModel):
     @field_validator("created_at")
     @classmethod
     def _assume_utc(cls, value: datetime) -> datetime:
-        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+        return as_utc(value)

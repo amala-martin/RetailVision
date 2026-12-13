@@ -10,6 +10,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import config
+import time_display
 
 
 def format_inr(amount: float | int | None, decimals: int = 0) -> str:
@@ -44,14 +45,27 @@ def format_inr(amount: float | int | None, decimals: int = 0) -> str:
 
 
 def format_date(value: str | date | datetime | None) -> str:
-    """Format an ISO date/datetime string as DD MMM YYYY (e.g. 30 Nov 2026)."""
+    """Format an ISO date/datetime string as DD MMM YYYY (e.g. 30 Nov 2026).
+
+    Timestamps with a time-zone marker (the API sends UTC, e.g. "2026-12-12T20:00:00Z") are first
+    converted to the display time zone, so the shown day is the shop's day. Plain dates (expiry,
+    received) and naive local values (demo data) are shown as they are.
+    """
     if not value:
         return "—"
     if isinstance(value, datetime):
-        return value.strftime("%d %b %Y")
+        return (time_display.to_display(value) if value.tzinfo else value).strftime("%d %b %Y")
     if isinstance(value, date):
         return value.strftime("%d %b %Y")
     raw = str(value).strip()
+    if len(raw) > 10:
+        parsed = None
+        try:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            pass
+        if parsed is not None and parsed.tzinfo is not None:
+            return time_display.to_display(parsed).strftime("%d %b %Y")
     for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S"):
         try:
             return datetime.strptime(raw[:19], fmt).strftime("%d %b %Y")

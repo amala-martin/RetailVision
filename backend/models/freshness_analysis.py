@@ -1,20 +1,15 @@
 """One saved freshness check: prediction metadata only. The uploaded photo is never stored."""
 
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from backend.db.base import Base
+from backend.db.base import Base, utc_now  # noqa: F401  (utc_now re-exported; it used to live here)
 from backend.models.product import Product
 
 CONDITIONS = ("Fresh", "Mild", "Rotten")  # the model's own class names; "Mild" is displayed as Semi-Fresh
-
-
-def utc_now() -> datetime:
-    """Naive UTC timestamp (identical on MySQL and SQLite; the API adds the UTC marker)."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _probability_check(column: str) -> CheckConstraint:

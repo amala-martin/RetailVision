@@ -4,11 +4,13 @@ Quantities and money are returned as JSON numbers (floats rounded to 3 / 2 decim
 dashboard does arithmetic on them; they are stored as DECIMAL in the database.
 """
 
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+
+from backend.schemas.common import UTCDateTime
 
 ExpiryStatus = Literal["expired", "expiring_soon", "ok", "unknown"]
 BatchStatus = Literal["active", "depleted", "discarded"]
@@ -120,7 +122,7 @@ class FreshnessSnapshot(BaseModel):
     display_condition: Literal["Fresh", "Semi-Fresh", "Rotten"]
     freshness_score: float = Field(description="Experimental heuristic score, not a measurement")
     model_version: str
-    created_at: datetime
+    created_at: UTCDateTime
 
 
 class BatchOut(BaseModel):
@@ -147,8 +149,8 @@ class BatchOut(BaseModel):
     notes: str | None
     freshness_checks: int = Field(description="Number of saved freshness checks linked to this batch")
     latest_freshness: FreshnessSnapshot | None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UTCDateTime
+    updated_at: UTCDateTime
 
 
 # ---------------------------------------------------------------- inventory views
@@ -169,9 +171,9 @@ class InventoryRow(BaseModel):
     expiring_soon_quantity: float
     last_freshness_class: Literal["Fresh", "Semi-Fresh", "Rotten"] | None
     last_freshness_score: float | None
-    last_freshness_at: datetime | None
+    last_freshness_at: UTCDateTime | None
     source: str = "batches"
-    updated_at: datetime | None
+    updated_at: UTCDateTime | None
 
 
 class BatchAlert(BaseModel):

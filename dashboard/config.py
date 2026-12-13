@@ -46,5 +46,9 @@ COLORS = {
     "card_bg": "#FFFFFF",
 }
 
+# Time zone for showing API timestamps (the API always sends UTC). IANA name, e.g. "Asia/Kolkata";
+# empty = this computer's local time zone. Calendar dates (expiry, received) are never converted.
+DISPLAY_TIMEZONE = os.getenv("RETAILVISION_DISPLAY_TZ", "").strip()
+
 # Auto-refresh interval in seconds for Overview and Inventory pages
 AUTO_REFRESH_SECONDS = 30

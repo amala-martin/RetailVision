@@ -150,7 +150,9 @@ def render_inventory_page() -> None:
     if not config.USE_MOCK:
         st.caption("Products at or below their reorder point. Products without a reorder point are not checked.")
     reorder_items = api_client.get_reorder()
-    if not reorder_items:
+    if reorder_items is None:
+        pass  # the error is already shown; do not claim everything is stocked
+    elif not reorder_items:
         st.success("All items are above their reorder points.")
     else:
         for item in reorder_items:

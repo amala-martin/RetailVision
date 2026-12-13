@@ -145,7 +145,7 @@ if scan:
             components.render_status_badge(badge_text, tone=badge_tone)
 
         prod_obj = prod_by_id.get(det_pid, {})
-        base_price = float(prod_obj.get("base_price", scan.get("recommended_price", 20.0)))
+        base_price = float(prod_obj.get("selling_price") or prod_obj.get("base_price", scan.get("recommended_price", 20.0)))
         if needs_manual:
             pricing = _compute_price_from_days(base_price, final_days_left)
         else:

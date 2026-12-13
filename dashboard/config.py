@@ -2,15 +2,23 @@
 
 import os
 
-# Toggle between deterministic in-memory mock data and live FastAPI backend.
-# Set USE_MOCK = False (or set env RETAILVISION_USE_MOCK=false) when backend is ready.
-_env_mock = os.getenv("RETAILVISION_USE_MOCK", "").strip().lower()
-if _env_mock in {"false", "0", "no"}:
-    USE_MOCK = False
-elif _env_mock in {"true", "1", "yes"}:
-    USE_MOCK = True
-else:
-    USE_MOCK = True
+# Live mode (real FastAPI backend and database) is the default. Demo mode shows built-in sample
+# data, clearly labelled on every page, and must be asked for: RETAILVISION_USE_MOCK=true.
+# An unrecognised value falls back to live mode (never silently to sample data) and is reported.
+MOCK_ENV_VAR = "RETAILVISION_USE_MOCK"
+_TRUE_VALUES = {"true", "1", "yes", "on"}
+_FALSE_VALUES = {"", "false", "0", "no", "off"}
+
+
+def parse_use_mock(raw: str | None) -> tuple[bool, bool]:
+    """Return (use_mock, recognised) for a RETAILVISION_USE_MOCK value."""
+    value = (raw or "").strip().lower()
+    if value in _TRUE_VALUES:
+        return True, True
+    return False, value in _FALSE_VALUES
+
+
+USE_MOCK, MOCK_SETTING_RECOGNISED = parse_use_mock(os.getenv(MOCK_ENV_VAR))
 
 # Base URL of the FastAPI backend (127.0.0.1 avoids IPv6 localhost fallback delay on Windows)
 API_BASE_URL = os.getenv("RETAILVISION_API_URL", "http://127.0.0.1:8000").rstrip("/")

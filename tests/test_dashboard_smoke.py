@@ -103,7 +103,10 @@ def test_overview_live_shows_not_connected_notes_not_errors(dashboard, live_back
     assert not at.error, [e.value for e in at.error]
     notes = [c.value for c in at.caption if c.value.startswith("Not connected yet")]
     assert len(notes) == 3  # sales analytics, alerts, business health (inventory + batches are connected now)
-    assert any("Only **Freshness Check** is connected" in c.value for c in at.sidebar.caption)
+    assert any("Connected to the backend: **Freshness Check**" in c.value for c in at.sidebar.caption)
+    assert any(s.value.startswith("Backend connected") for s in at.sidebar.success)
+    kpis = " ".join(m.value for m in at.markdown)
+    assert "Not available" in kpis and "All caught up" not in " ".join(s.value for s in at.success)
 
 
 def test_freshness_page_live_unsupported_photo_warns_and_saves_nothing(dashboard, live_backend, db_session, seeded_products,

@@ -1,8 +1,9 @@
 """API client for RetailVision dashboard.
 
-Routes each endpoint to mock_data when config.USE_MOCK is True, or to the
-FastAPI backend via requests when False. Every call is wrapped in try/except
-so network or server failures show a friendly st.error without crashing.
+Routes each endpoint to mock_data when config.USE_MOCK is True (demo mode, opt-in), or to the
+FastAPI backend via requests when False (live mode, the default). Every call is wrapped in
+try/except so network or server failures show a friendly st.error without crashing. A failed live
+call never falls back to sample data: it shows the error and returns an empty result or None.
 """
 
 from __future__ import annotations
@@ -50,8 +51,8 @@ def _friendly_error(action: str, exc: Exception) -> None:
     if isinstance(exc, requests.exceptions.ConnectionError):
         st.error(
             f"Could not connect to RetailVision backend at `{config.API_BASE_URL}` "
-            f"while {action}. Please check that the FastAPI server is running "
-            f"(or set `USE_MOCK = True` in `dashboard/config.py`)."
+            f"while {action}. Please check that the FastAPI server is running. "
+            f"No data is shown until it is reachable (demo data is never substituted)."
         )
     elif isinstance(exc, requests.exceptions.Timeout):
         st.error(f"Request timed out while {action}. Please try again in a moment.")
@@ -102,6 +103,35 @@ def _patch_json(path: str, payload: dict[str, Any]) -> Any:
 # ---------------------------------------------------------------------------
 # Cached GET loaders (TTL = 30s)
 # ---------------------------------------------------------------------------
+
+@st.cache_data(ttl=10, show_spinner=False)
+def _cached_health(base_url: str) -> dict[str, Any]:
+    return _get_json("/health")
+
+
+def get_backend_status() -> dict[str, Any]:
+    """Connection state for the mode banner: demo | connected | degraded | unreachable | error.
+
+    Never raises and shows nothing itself; the caller decides how to display it.
+    """
+    if config.USE_MOCK:
+        return {"state": "demo", "message": "Demo mode: no backend is used."}
+    try:
+        health = _cached_health(config.API_BASE_URL)
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+        return {"state": "unreachable", "message": f"Backend not reachable at {config.API_BASE_URL}."}
+    except requests.exceptions.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "unknown"
+        return {"state": "error", "message": f"Backend health check returned HTTP {status}."}
+    except Exception:  # e.g. not JSON: something else is listening on that port
+        return {"state": "error", "message": f"Unexpected reply from {config.API_BASE_URL}; is it the RetailVision API?"}
+    database, model = health.get("database", "unknown"), health.get("freshness_model", "unknown")
+    if health.get("status") == "ok":
+        return {"state": "connected", "database": database, "model": model,
+                "message": f"Backend connected · database {database} · freshness model {model}"}
+    return {"state": "degraded", "database": database, "model": model,
+            "message": f"Backend running with problems · database {database} · freshness model {model}"}
+
 
 @st.cache_data(ttl=30, show_spinner=False)
 def _cached_get_products(use_mock: bool, base_url: str) -> list[dict[str, Any]]:
@@ -323,7 +353,7 @@ def create_batch(
         return None
 
 
-LIVE_ONLY_NOTE = "Batch management needs the backend: start the dashboard in live mode (RETAILVISION_USE_MOCK=false)."
+LIVE_ONLY_NOTE = "Batch management needs the backend: start the dashboard in live mode (unset RETAILVISION_USE_MOCK)."
 
 
 def receive_batch(payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -501,13 +531,13 @@ def get_forecast(product_id: int, days: int = 7) -> dict[str, Any] | None:
         return None
 
 
-def get_reorder() -> list[dict[str, Any]]:
-    """GET /reorder."""
+def get_reorder() -> list[dict[str, Any]] | None:
+    """Low-stock products. None after a failure (shown as an error), so it is not mistaken for "all stocked"."""
     try:
         return _cached_get_reorder(config.USE_MOCK, config.API_BASE_URL)
     except Exception as exc:
         _friendly_error("loading reorder suggestions", exc)
-        return []
+        return None
 
 
 def get_expenses() -> list[dict[str, Any]]:
@@ -543,13 +573,13 @@ def get_business_health() -> dict[str, Any] | None:
         return None
 
 
-def get_alerts() -> list[dict[str, Any]]:
-    """GET /alerts."""
+def get_alerts() -> list[dict[str, Any]] | None:
+    """GET /alerts. None after a failure, so it is not mistaken for "no open alerts"."""
     try:
         return _cached_get_alerts(config.USE_MOCK, config.API_BASE_URL)
     except Exception as exc:
         _friendly_error("loading alerts", exc)
-        return []
+        return None
 
 
 def resolve_alert(alert_id: int) -> dict[str, Any] | None:

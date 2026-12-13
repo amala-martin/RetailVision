@@ -193,7 +193,9 @@ with add_col:
             sel_p = prod_map[sale_prod_label]
             sale_qty = st.number_input("Quantity", min_value=1, value=2, step=1)
             sale_price = st.number_input(
-                "Unit Price (₹)", min_value=1.0, value=float(sel_p["base_price"]), step=1.0
+                "Unit Price (₹)", min_value=1.0, step=1.0,
+                # live products carry selling_price; demo products carry base_price
+                value=max(1.0, float(sel_p.get("selling_price") or sel_p.get("base_price") or 1.0)),
             )
             sale_disc = st.number_input("Discount (%)", min_value=0.0, max_value=90.0, value=0.0, step=5.0)
             submitted_sale = st.form_submit_button("Add sale", type="primary", use_container_width=True)

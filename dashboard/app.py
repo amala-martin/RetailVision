@@ -42,6 +42,16 @@ def render_overview() -> None:
         f"Today: {components.format_date(date.today())} · Auto-refreshes every {config.AUTO_REFRESH_SECONDS}s"
     )
 
+    if not config.USE_MOCK:
+        status = api_client.get_backend_status()
+        if status["state"] in ("unreachable", "error"):
+            # Show one clear message instead of a page of zeros that would look like real figures.
+            st.error(
+                f"{status['message']} The overview needs the RetailVision API: start it with "
+                "`uvicorn backend.main:app` and this page will refresh automatically."
+            )
+            return
+
     today = date.today()
     thirty_days_ago = today - timedelta(days=29)
 
@@ -59,6 +69,7 @@ def render_overview() -> None:
         if row.get("date") == today_iso:
             today_revenue = float(row.get("revenue", 0.0))
             break
+    revenue_text = components.format_inr(today_revenue) if analytics else "Not available"
 
     in_stock_count = sum(1 for item in inventory if int(item.get("quantity", 0)) > 0)
     fresh_near_expiry = sum(
@@ -72,7 +83,7 @@ def render_overview() -> None:
         for b in batches
         if b.get("days_left") is not None and 0 <= int(b["days_left"]) <= 7
     )
-    open_alerts = [a for a in alerts if not a.get("resolved")]
+    open_alerts = [a for a in alerts or [] if not a.get("resolved")]
 
     health_label = (health or {}).get("label", "Unavailable")
     health_tone = _health_tone(health_label) if health else None
@@ -80,7 +91,7 @@ def render_overview() -> None:
     # KPI grid (2 rows of 3 cards for clean desktop & mobile reading)
     col1, col2, col3 = st.columns(3)
     with col1:
-        components.render_kpi_card("Today's Revenue", components.format_inr(today_revenue))
+        components.render_kpi_card("Today's Revenue", revenue_text)
     with col2:
         components.render_kpi_card("Products in Stock", str(in_stock_count))
     with col3:
@@ -100,8 +111,8 @@ def render_overview() -> None:
     with col5:
         components.render_kpi_card(
             "Open Alerts",
-            str(len(open_alerts)),
-            tone="critical" if len(open_alerts) > 0 else "good",
+            str(len(open_alerts)) if alerts is not None else "Not available",
+            tone=None if alerts is None else ("critical" if open_alerts else "good"),
         )
     with col6:
         components.render_kpi_card("Business Health", health_label, tone=health_tone)
@@ -113,7 +124,9 @@ def render_overview() -> None:
 
     with left:
         st.subheader("Revenue — Last 30 Days")
-        if daily_rows:
+        if analytics is None:
+            st.info("Sales data is not available yet.")
+        elif daily_rows:
             df_rev = pd.DataFrame(daily_rows)
             df_rev["date_label"] = df_rev["date"].apply(components.format_date)
             fig = px.line(
@@ -135,7 +148,9 @@ def render_overview() -> None:
 
     with right:
         st.subheader("Open Alerts")
-        if not open_alerts:
+        if alerts is None:
+            st.info("Alerts are not available yet.")
+        elif not open_alerts:
             st.success("All caught up! No open alerts.")
         else:
             for alert in open_alerts:

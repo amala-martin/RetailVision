@@ -281,21 +281,58 @@ def render_price_card(pricing: dict[str, Any], unit: str = "") -> None:
     )
 
 
+DEMO_BANNER_TEXT = (
+    "**DEMO DATA — not your shop's records.** Every figure on this page (sales, forecasts, stock, "
+    "expenses, business health, RFID tags, freshness results) is built-in sample data, and nothing you "
+    "enter is saved. To see real data, restart the dashboard without `RETAILVISION_USE_MOCK=true`."
+)
+DEMO_SIDEBAR_TEXT = "DEMO MODE — sample data only"
+LIVE_SCOPE_NOTE = (
+    "Connected to the backend: **Freshness Check**, **Inventory** (products, stock batches) and the "
+    "packaged batch list. Sales, forecasts, pricing, expenses, business health, alerts, expiry scanning "
+    "and RFID have no backend yet, so those sections stay empty here; sample figures are never shown "
+    "in live mode."
+)
+
+
+def render_connection_status() -> None:
+    """Live mode: show whether the backend answers its health check (sidebar)."""
+    import api_client  # local import: api_client is not needed by the other helpers here
+
+    status = api_client.get_backend_status()
+    st.markdown(f"**Live data** · `{config.API_BASE_URL}`")
+    if status["state"] == "connected":
+        st.success(status["message"])
+    elif status["state"] == "degraded":
+        st.warning(status["message"])
+    else:
+        st.error(f"{status['message']} Pages will show errors and no data until it is running.")
+
+
+def render_mode_banner() -> None:
+    """Demo mode: an unmissable warning at the top of every page (shown before and after login)."""
+    if config.USE_MOCK:
+        st.warning(DEMO_BANNER_TEXT, icon="⚠️")
+
+
 def render_sidebar() -> None:
-    """Render consistent RetailVision branding and session controls in the sidebar."""
+    """Render branding, data-mode status and session controls; in demo mode also the page banner."""
+    render_mode_banner()
     with st.sidebar:
         st.markdown(
             f"<h2 style='color:{config.COLORS['primary']}; margin-bottom:2px;'>RetailVision</h2>",
             unsafe_allow_html=True,
         )
         st.caption("AI Store Assistant for Grocery MSMEs")
-        mode_label = "Mock Data Mode" if config.USE_MOCK else f"Live API ({config.API_BASE_URL})"
-        st.info(mode_label)
-        if not config.USE_MOCK:
-            st.caption(
-                "Only **Freshness Check** is connected to the backend so far. Other pages stay empty in "
-                "live mode until their backend is built; start the dashboard without "
-                "`RETAILVISION_USE_MOCK=false` to preview them with demo data."
+        if config.USE_MOCK:
+            st.warning(DEMO_SIDEBAR_TEXT)
+        else:
+            render_connection_status()
+            st.caption(LIVE_SCOPE_NOTE)
+        if not config.MOCK_SETTING_RECOGNISED:
+            st.warning(
+                f"`{config.MOCK_ENV_VAR}` has an unrecognised value, so live mode is used. "
+                "Use `true` for demo data or leave it unset."
             )
 
         if st.session_state.get("logged_in"):

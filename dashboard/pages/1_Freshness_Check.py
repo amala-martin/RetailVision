@@ -34,7 +34,7 @@ st.write("Upload or capture a photo of fresh produce to see its visible conditio
 if config.USE_MOCK:
     st.warning(
         "**Demo mode:** results on this page are randomly generated and are not saved. "
-        "Start the backend and set `RETAILVISION_USE_MOCK=false` to use the real model."
+        "Restart the dashboard without `RETAILVISION_USE_MOCK=true` (and with the backend running) to use the real model."
     )
 
 products = api_client.get_products()

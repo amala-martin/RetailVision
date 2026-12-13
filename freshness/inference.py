@@ -18,6 +18,7 @@ import numpy as np
 
 from core.config import get_settings
 from freshness import CLASS_NAMES
+from freshness.model_store import KNOWN_ARTIFACTS, check_file
 from freshness.preprocessing import load_image, to_model_input
 from freshness.scoring import METHOD, freshness_score, score_band
 
@@ -88,9 +89,10 @@ class FreshnessPredictor:
         model_path, meta_path = model_dir / "model.keras", model_dir / "metadata.json"
         if not model_path.is_file() or not meta_path.is_file():
             raise ModelNotAvailableError(
-                f"Freshness model not found in {model_dir}. Train it with "
-                "'python -m freshness.stability export --version v3' "
-                "(see reports/freshness/MODEL_CARD.md)."
+                f"Freshness model not found in {model_dir}. Model weights are not stored in Git: install a "
+                "verified copy with 'python -m freshness.model_store fetch --file <path to model.keras>' "
+                "(or --url), or rebuild it with 'python -m freshness.stability export --version v3'. "
+                "See README 'Model files'."
             )
         import tensorflow as tf
 
@@ -98,6 +100,16 @@ class FreshnessPredictor:
         if tuple(self.metadata["class_names"]) != CLASS_NAMES:
             raise ModelNotAvailableError(f"Model classes {self.metadata['class_names']} do not match {CLASS_NAMES}")
         self.version = self.metadata["version"]
+        artifact = KNOWN_ARTIFACTS.get(self.version)
+        if artifact is not None:  # a distributed version: refuse a damaged or different file
+            check = check_file(model_path, artifact)
+            if not check.ok:
+                raise ModelNotAvailableError(
+                    f"Freshness model {self.version} failed verification: {check.message} "
+                    "Re-install it with 'python -m freshness.model_store fetch --force --file <path>' (or --url)."
+                )
+        else:
+            logger.warning("Model version %s has no recorded checksum; loading it unverified.", self.version)
         self.display_names = self.metadata.get("display_names", {})
         self.product_names = self.metadata.get("product_names")
         self.limitations = limitations_for(self.metadata)

@@ -218,8 +218,9 @@ streamlit run app.py --server.address localhost                 # http://localho
 ```
 
 In live mode **Freshness Check**, **Inventory** (stock batches, expiry and low-stock alerts, receive stock, stock count,
-product settings) and the **Packaged Expiry** batch list use real data. Sales, forecast, expenses, business health,
-alerts, pricing, RFID and OCR still show "Not connected yet" notes (no backend routes yet, so the API log shows
+product settings), the **Packaged Expiry** batch list and **Price Suggestions** (read-only, from
+`GET /api/v1/pricing/{product_id}`, see below) use real data. Sales, forecast, expenses, business health,
+alerts, RFID and OCR still show "Not connected yet" notes (no backend routes yet, so the API log shows
 `404 Not Found` for them; this is expected). Check the backend with `http://127.0.0.1:8000/api/v1/health`
 (shows the database status and the loaded model, e.g. `v3`). API reference: `docs/API.md`; database: `docs/DATABASE.md`.
 
@@ -236,11 +237,39 @@ alerts, pricing, RFID and OCR still show "Not connected yet" notes (no backend r
 |---|---|---|---|
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` / `DATABASE_URL` | API (`.env`) | see `.env.example` | MySQL connection |
 | `MAX_UPLOAD_MB` | API (`.env`) | 10 | image upload limit |
+| `PRICING_MIN_MARGIN_PCT` | API (`.env`) | 10 (placeholder; set your own) | price suggestions never go below cost × (1 + this %) |
+| `PRICING_MAX_FRESHNESS_AGE_HOURS` | API (`.env`) | 48 | older freshness checks are not used for price suggestions (check again) |
 | `RETAILVISION_API_URL` | dashboard | `http://127.0.0.1:8000` | where the API runs |
 | `RETAILVISION_USE_MOCK` | dashboard | unset = live | `true` = demo data |
 | `RETAILVISION_DISPLAY_TZ` | dashboard | this PC's zone | IANA zone for showing times, e.g. `Asia/Kolkata` |
 | `RETAILVISION_ANALYSE_TIMEOUT` | dashboard | 60 | seconds to wait for a freshness analysis |
 | `RETAILVISION_MODEL_URL` | `freshness.model_store fetch` | none | download URL for the model file |
+
+**Price suggestions** (`GET /api/v1/pricing/{product_id}`, `pricing/rules.py`; dashboard page **Price Suggestions**).
+The page lists every product with its current price, cost, stock, freshness, the suggested price and whether a person
+must approve it. It is read-only: it has no apply/approve button (change prices yourself in Inventory → Product
+settings), shows "—" for anything missing, and shows no sample suggestions in demo mode. The discount bands come from Mariyam Varghese's pricing module:
+- freshness score ≥ 80: keep the price;
+- 60–79: 10% off;
+- 40–59: 25% off;
+- 20–39: 40% off;
+- below 20: no price; a person must inspect the stock (nothing is removed automatically).
+
+Safeguards:
+- The price never goes below cost × (1 + minimum margin).
+- Money is calculated with `Decimal`.
+- Every proposed change (discount, raise to the minimum price, stock review) needs a person's approval; "keep the
+  price" and "not enough data" results propose nothing, so they need none. The endpoint never changes a stored price.
+- If the current price is below the minimum, a higher price is proposed (`raise_to_minimum`). This is RetailVision's
+  own protection, not one of Mariyam's bands.
+- A freshness check older than `PRICING_MAX_FRESHNESS_AGE_HOURS` is not used: the result is "not enough data" until
+  the produce is checked again.
+- The +10% "overstock" rule is not used yet, because there is no sales history to measure days of stock.
+- Products whose selling price or purchase cost is still 0.00 (not set) get no price suggestion; set real prices first.
+  A recent freshness score below 20 is still flagged for human review (`review_stock`) even then.
+- The score comes from an experimental model (about 50% accurate), so treat suggestions as advice.
+
+Details: `docs/API.md`. Tests: `pytest tests/test_pricing.py tests/test_pricing_api.py tests/test_dashboard_pricing.py`.
 
 Timestamps are stored and sent by the API in UTC (`...Z`); the dashboard shows them in `RETAILVISION_DISPLAY_TZ`.
 Calendar dates (expiry, received) are never converted.
@@ -314,7 +343,8 @@ Status on 2026-12-13 (details and evidence: `reports/project/RETAILVISION_IMPLEM
 | Freshness API + MySQL storage + dashboard page | Implemented and tested |
 | Products, stock batches, inventory, expiry/low-stock alerts (API + dashboard) | Implemented and tested |
 | Phase 1 stabilisation: batch filtering, UTC timestamps, dependency files, model checksum/install tool, live-by-default dashboard | Implemented and tested. Hosting the model file is **blocked** until the owner approves a storage location |
-| Sales analytics, forecasting, dynamic pricing, expenses, MSME health, alerts, RFID, expiry OCR | Not implemented in the backend; dashboard pages exist with demo data only |
+| Freshness-based price suggestions (`GET /api/v1/pricing/{id}`, dashboard page **Price Suggestions**) | Implemented and tested (read-only suggestions; no approval/apply workflow) |
+| Sales analytics, forecasting, expenses, MSME health, alerts, RFID, expiry OCR | Not implemented in the backend; dashboard pages exist with demo data only |
 | Shelf-life estimation, damage area measurement | Not implemented (needs data and validation) |
 | IoT hardware (ESP32-S3, sensors, RFID) | Bought, not wired; no firmware or integration yet |
 

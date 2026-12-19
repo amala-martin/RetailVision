@@ -1,10 +1,11 @@
 """Application settings, loaded from environment variables and the project `.env` file."""
 
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -34,6 +35,12 @@ class Settings(BaseSettings):
     models_dir: Path = PROJECT_ROOT / "models"
     upload_dir: Path = PROJECT_ROOT / "uploads"
     max_upload_mb: int = 10
+
+    # Pricing suggestions (D-48). The price is never suggested below cost x (1 + margin/100).
+    # 10% is a placeholder assumption: the retailer should set their own minimum margin.
+    pricing_min_margin_pct: Decimal = Field(Decimal("10"), ge=0, le=1000)
+    # A freshness check older than this is not used for pricing (result: insufficient_data, check again).
+    pricing_max_freshness_age_hours: int = Field(48, gt=0)
 
     @property
     def sqlalchemy_url(self) -> str | URL:

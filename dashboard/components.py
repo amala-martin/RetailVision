@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime
 from html import escape
 from typing import Any
@@ -213,31 +214,94 @@ def render_freshness_gauge(score: int | float) -> None:
     st.plotly_chart(fig, use_container_width=True)
 
 
-def render_price_card(pricing: dict[str, Any], unit: str = "") -> None:
-    """Render the reusable price recommendation card."""
-    base_price = pricing.get("base_price", 0.0)
-    rec_price = pricing.get("recommended_price", base_price)
-    disc_pct = pricing.get("discount_pct", 0)
-    reason = pricing.get("reason", "")
+def _card_number(value: Any) -> float | None:
+    """A finite number from an API/mock value, or None (null, missing, bool or non-numeric)."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
+
+NO_SUGGESTION_TITLES = {
+    "review_stock": "Needs human review",
+    "insufficient_data": "Not enough data",
+}
+
+
+def render_price_card(pricing: dict[str, Any], unit: str = "") -> None:
+    """Render the reusable price recommendation card.
+
+    Accepts the mock card fields and the live `/pricing/{id}` response. When there is no recommended price
+    (`insufficient_data`, `review_stock`, or a null/missing value) it says so instead of showing a price or
+    discount; nothing is invented.
+    """
+    base_price = _card_number(pricing.get("base_price"))
+    rec_price = _card_number(pricing.get("recommended_price"))
+    disc_pct = _card_number(pricing.get("discount_pct"))
+    action = pricing.get("action")
+    reason = str(pricing.get("reason") or "")
     unit_suffix = f" / {escape(unit)}" if unit else ""
+    muted = config.COLORS["muted"]
+
+    if rec_price is None or action in NO_SUGGESTION_TITLES:
+        title = NO_SUGGESTION_TITLES.get(action, "No price suggestion")
+        fg, bg = _tone_colors("critical" if action == "review_stock" else "")
+        current = (f'<div style="font-size:0.9rem; color:{muted};">Current price: '
+                   f'{format_inr(base_price, 2)}{unit_suffix}</div>' if base_price is not None else "")
+        st.markdown(
+            f"""
+            <div class="rv-price-card">
+                <div style="font-size:0.85rem; color:{muted}; font-weight:600;">Recommended Selling Price</div>
+                <div style="margin: 6px 0;">
+                    <span class="rv-badge" style="color:{fg}; background:{bg};">{escape(title)}</span>
+                </div>
+                <div style="font-size:0.92rem; color:#1B2A1E;">No price suggestion is available.
+                    {escape(reason)}</div>
+                {current}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        return
+
+    # Live results carry `action` and `price_change` (rupees); demo/mock results only `discount_pct`.
+    change = _card_number(pricing.get("price_change"))
+    if action is None:
+        discounted = disc_pct is not None and disc_pct > 0
+    else:
+        discounted = action == "discount"
     old_html = (
         f'<span class="rv-old-price">{format_inr(base_price, 2)}{unit_suffix}</span>'
-        if disc_pct and float(disc_pct) > 0
+        if discounted and base_price is not None
         else ""
     )
-    disc_tone = "warning" if float(disc_pct) > 0 else "good"
-    fg, bg = _tone_colors(disc_tone)
-    disc_badge = (
-        f'<span class="rv-badge" style="color:{fg}; background:{bg};">{int(round(float(disc_pct)))}% OFF</span>'
-        if float(disc_pct) > 0
-        else f'<span class="rv-badge" style="color:{fg}; background:{bg};">Regular Price</span>'
-    )
+    if discounted:
+        fg, bg = _tone_colors("warning")
+        if disc_pct is not None and disc_pct >= 0.1:
+            badge = f"{disc_pct:g}% OFF"
+        elif change is not None and change < 0:  # a real reduction too small for 0.1% (e.g. ₹0.01)
+            badge = f"{format_inr(abs(change), 2)} OFF (<0.1%)"
+        else:
+            badge = "Discount"
+    elif action == "raise_to_minimum":
+        fg, bg = _tone_colors("warning")
+        badge = "Below minimum price"
+    elif action == "keep_price" or (action is None and disc_pct == 0):
+        fg, bg = _tone_colors("good")
+        badge = "Regular Price"
+    else:  # discount unknown: show no badge rather than guess one
+        fg, bg, badge = "", "", ""
+    disc_badge = f'<span class="rv-badge" style="color:{fg}; background:{bg};">{badge}</span>' if badge else ""
+    approval = (f'<div style="font-size:0.85rem; color:{muted};">Suggestion only: a person must approve '
+                f'this change; no price has been changed.</div>' if pricing.get("requires_approval") else "")
 
     st.markdown(
         f"""
         <div class="rv-price-card">
-            <div style="font-size:0.85rem; color:{config.COLORS['muted']}; font-weight:600;">
+            <div style="font-size:0.85rem; color:{muted}; font-weight:600;">
                 Recommended Selling Price
             </div>
             <div style="margin: 6px 0;">
@@ -246,6 +310,7 @@ def render_price_card(pricing: dict[str, Any], unit: str = "") -> None:
                 {disc_badge}
             </div>
             <div style="font-size:0.92rem; color:#1B2A1E;">{escape(reason)}</div>
+            {approval}
         </div>
         """,
         unsafe_allow_html=True,
@@ -259,10 +324,10 @@ DEMO_BANNER_TEXT = (
 )
 DEMO_SIDEBAR_TEXT = "DEMO MODE — sample data only"
 LIVE_SCOPE_NOTE = (
-    "Connected to the backend: **Freshness Check** and **Inventory** (products, stock batches). "
-    "Sales, forecasts, pricing, expenses, business health, alerts "
-    "and RFID have no backend yet, so those sections stay empty here; sample figures are never shown "
-    "in live mode."
+    "Connected to the backend: **Freshness Check**, **Inventory** (products, stock batches), "
+    "the packaged batch list, and **Price Suggestions** (read-only). "
+    "Sales, forecasts, expenses, business health, alerts, expiry scanning and RFID have no "
+    "backend yet, so those sections stay empty here; sample figures are never shown in live mode."
 )
 
 

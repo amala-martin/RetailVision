@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from backend.api import freshness, health, inventory, products
+from backend.api import freshness, health, inventory, pricing, products
 from backend.services.errors import ServiceError
 from backend.services.freshness_service import load_default_predictor, load_model_state
 from core.config import get_settings
@@ -40,6 +40,7 @@ def create_app(predictor_loader: Callable | None = None) -> FastAPI:
     app.include_router(products.router, prefix=API_PREFIX)
     app.include_router(freshness.router, prefix=API_PREFIX)
     app.include_router(inventory.router, prefix=API_PREFIX)
+    app.include_router(pricing.router, prefix=API_PREFIX)
 
     @app.exception_handler(ServiceError)
     async def service_error(request: Request, exc: ServiceError) -> JSONResponse:

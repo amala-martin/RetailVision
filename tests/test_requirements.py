@@ -18,7 +18,7 @@ PIN = re.compile(r"^([A-Za-z0-9_.\-]+)(\[[^\]]+\])?==([^\s#;]+)")
 
 # Local top-level modules (dashboard modules are imported as top-level names, as Streamlit does;
 # pytest also puts tests/ on sys.path, so one test module may import shared helpers from another).
-LOCAL = {"backend", "core", "freshness", "dashboard", "tests", "conftest"} | {
+LOCAL = {"backend", "core", "freshness", "pricing", "dashboard", "tests", "conftest"} | {
     p.stem for folder in ("dashboard", "tests") for p in (ROOT / folder).glob("*.py")}
 
 # Declared packages that are needed although no module imports them directly.

@@ -189,4 +189,102 @@ def test_freshness_page_live_links_check_to_batch(dashboard, live_backend, db_se
     next(b for b in at.button if b.label == "Analyse").click().run()
     assert not at.error, [e.value for e in at.error]
     assert any(f"Linked to batch #{batch['id']}" in s.value for s in at.success)
+
     assert db_session.query(FreshnessAnalysis).one().batch_id == batch["id"]
+
+
+# ---------------------------------------------------------------- price card (mock and live /pricing shapes)
+
+@pytest.fixture
+def price_card(dashboard, monkeypatch):
+    """Render components.render_price_card and return the HTML it would show."""
+    import components
+
+    shown = []
+    monkeypatch.setattr(components.st, "markdown", lambda html, **kw: shown.append(html))
+
+    def render(pricing, unit="kg"):
+        shown.clear()
+        components.render_price_card(pricing, unit=unit)
+        assert len(shown) == 1
+        return shown[0]
+    return render
+
+
+def test_price_card_insufficient_data_shows_no_price(price_card):
+    html = price_card({"action": "insufficient_data", "base_price": None, "recommended_price": None,
+                       "discount_pct": None, "requires_approval": False,
+                       "reason": "Not enough information for a price suggestion: selling price."})
+    assert "Not enough data" in html and "No price suggestion is available." in html
+    assert "selling price" in html
+    assert "₹" not in html and "OFF" not in html and "Regular Price" not in html
+
+
+def test_price_card_review_stock_shows_no_price(price_card):
+    html = price_card({"action": "review_stock", "base_price": 35.0, "recommended_price": None,
+                       "discount_pct": None, "requires_approval": True,
+                       "reason": "Freshness score 12.0 is below 20. Inspect this stock by hand."})
+    assert "Needs human review" in html and "Inspect this stock by hand" in html
+    assert "Current price: ₹35.00 / kg" in html
+    assert "rv-new-price" not in html and "OFF" not in html
+
+
+def test_price_card_missing_fields_do_not_invent_a_price(price_card):
+    html = price_card({"base_price": 35.0})
+    assert "No price suggestion" in html and "rv-new-price" not in html and "OFF" not in html
+
+
+def test_price_card_normal_discount(price_card):
+    html = price_card({"action": "discount", "base_price": 35.0, "recommended_price": 26.25,
+                       "discount_pct": 25.0, "requires_approval": True, "reason": "Freshness score 52.0 -> 25% band."})
+    assert "₹35.00 / kg" in html and "₹26.25 / kg" in html and "25% OFF" in html
+    assert "a person must approve" in html
+
+
+def test_price_card_keep_price(price_card):
+    html = price_card({"action": "keep_price", "base_price": 35.0, "recommended_price": 35.0,
+                       "discount_pct": 0.0, "requires_approval": False, "reason": "Keep the current price."})
+    assert "₹35.00 / kg" in html and "Regular Price" in html
+    assert "rv-old-price" not in html and "OFF" not in html and "must approve" not in html
+
+
+def test_price_card_mock_shape_still_works(price_card):
+    """Packaged Expiry (demo) passes only base/recommended/discount/reason."""
+    html = price_card({"base_price": 20.0, "recommended_price": 17.0, "discount_pct": 15, "reason": "Expires soon."},
+                      unit="pack")
+    assert "₹20.00 / pack" in html and "₹17.00 / pack" in html and "15% OFF" in html
+
+
+def test_price_card_renders_live_api_responses(price_card, dashboard, live_backend, db_session, seeded_products):
+    from decimal import Decimal
+
+    from backend.models import Product
+
+    banana = seeded_products["Banana"]
+    html = price_card(dashboard.api_client.get_pricing(banana))
+    assert "Not enough data" in html and "OFF" not in html
+    tomato = db_session.get(Product, seeded_products["Tomato"])
+    tomato.selling_price, tomato.purchase_price = Decimal("35.00"), Decimal("22.00")
+    db_session.commit()
+    assert "Not enough data" in price_card(dashboard.api_client.get_pricing(tomato.id))
+
+
+@pytest.mark.parametrize("pricing, shown, not_shown", [
+    ({"action": "discount", "base_price": 24.21, "recommended_price": 24.20, "discount_pct": 0.0,
+      "price_change": -0.01, "requires_approval": True}, ["₹0.01 OFF (<0.1%)", "₹24.21", "a person must approve"],
+     ["Regular Price", "0% OFF"]),
+    ({"action": "discount", "base_price": 24.30, "recommended_price": 24.20, "discount_pct": 0.4,
+      "price_change": -0.10, "requires_approval": True}, ["0.4% OFF"], ["Regular Price", "0% OFF"]),
+    ({"action": "discount", "base_price": 35.0, "recommended_price": 30.0, "requires_approval": True},
+     ["Discount"], ["Regular Price", "% OFF"]),
+    ({"action": "keep_price", "base_price": 35.0, "recommended_price": 35.0, "discount_pct": 0.0,
+      "price_change": 0.0, "requires_approval": False}, ["Regular Price"], ["OFF", "rv-old-price"]),
+    ({"action": "raise_to_minimum", "base_price": 20.0, "recommended_price": 24.2, "discount_pct": 0.0,
+      "price_change": 4.2, "requires_approval": True}, ["Below minimum price", "₹24.20"], ["Regular Price", "OFF"]),
+])
+def test_price_card_badge_agrees_with_the_action(price_card, pricing, shown, not_shown):
+    html = price_card(pricing)
+    for text in shown:
+        assert text in html, text
+    for text in not_shown:
+        assert text not in html, text

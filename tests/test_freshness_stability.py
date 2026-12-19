@@ -44,3 +44,29 @@ def test_limitations_describe_the_check():
                                   "evaluation": {"caught_unseen_unsupported": 0.55}}}
     text = " ".join(limitations_for(meta))
     assert "rejected" in text and "55%" in text and "calibrated" in text
+
+
+def test_limitations_name_only_recognised_products():
+    """Freshness training covered more produce than the product head recognises (v3: 15 vs 8)."""
+    from freshness.inference import limitations_for
+
+    meta = {"product_names": ["Tomato", "Banana"],
+            "trained_on": {"fruqdb": {"products": ["Kaki", "Peach", "Tomato"]},
+                           "agrifreshnet": {"products": ["Banana", "Tomato"]}}}
+    coverage = limitations_for(meta)[0]
+    assert coverage.startswith("Supported products: Banana, Tomato. Other produce is unsupported")
+    assert "Kaki" not in coverage and "Peach" not in coverage
+    assert "4 produce types" in coverage
+
+
+def test_real_v3_limitations_list_its_eight_products():
+    import json
+
+    from core.config import get_settings
+    from freshness.inference import limitations_for
+
+    meta = json.loads((get_settings().models_dir / "freshness" / "v3" / "metadata.json").read_text(encoding="utf-8"))
+    coverage = limitations_for(meta)[0]
+    assert coverage.startswith("Supported products: " + ", ".join(sorted(meta["product_names"])) + ".")
+    assert len(meta["product_names"]) == 8
+    assert "Avocado" not in coverage.split("(")[0]

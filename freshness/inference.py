@@ -41,9 +41,18 @@ def limitations_for(metadata: dict) -> tuple[str, ...]:
     trained_on = metadata.get("trained_on", {})
     if "dataset" in trained_on:  # v1 metadata format
         return LIMITATIONS
-    products = sorted({p for info in trained_on.values() for p in info.get("products", [])})
-    coverage = (f"Trained on {', '.join(sorted(trained_on))} images of: {', '.join(products)}. "
-                "Other produce is unsupported and its results are unreliable.")
+    trained = sorted({p for info in trained_on.values() for p in info.get("products", [])})
+    supported = metadata.get("product_names")
+    if supported:
+        # The product head defines what is supported; the freshness head may have seen more produce
+        # (e.g. v3: 15 items for freshness, 8 recognised products). Listing only the training set
+        # would wrongly suggest those extra items are supported.
+        coverage = (f"Supported products: {', '.join(sorted(supported))}. Other produce is unsupported "
+                    f"and its results are unreliable. (The freshness classifier was trained on "
+                    f"{', '.join(sorted(trained_on))} images of {len(trained)} produce types.)")
+    else:
+        coverage = (f"Trained on {', '.join(sorted(trained_on))} images of: {', '.join(trained)}. "
+                    "Other produce is unsupported and its results are unreliable.")
     notes = [coverage]
     check = metadata.get("unsupported_check")
     if check:

@@ -6,8 +6,8 @@ Rules (DECISIONS.md D-37..D-41):
   (0..N days), ok, or unknown (no date). Nothing is auto-discarded or auto-changed.
 - A missing expiry is ESTIMATED as received_date + product.default_shelf_life_days only when the
   retailer has set that shelf life; the batch is marked expiry_source="estimated".
-- Fresh produce only (D-48): products must be in a produce category (fruit, vegetable). Any older
-  non-produce rows left in the database are not shown, and stock cannot be received for them.
+- Packaged items (Noodles, Biscuit, Chips: see EXCLUDED_NAMES, D-48) are not tracked. Any such rows left
+  in the database are hidden everywhere and stock cannot be received for them. All other products show.
 - Changes to stock happen only through explicit API calls (create batch, PATCH batch).
 """
 
@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from backend.models import FreshnessAnalysis, Product, StockBatch
 from backend.schemas.inventory import BatchCreate, BatchUpdate, ProductCreate, ProductUpdate
 from backend.services.errors import ServiceError
-from backend.services.freshness_service import DISPLAY_NAMES, FRESH_CATEGORIES, ModelState
+from backend.services.freshness_service import DISPLAY_NAMES, EXCLUDED_NAMES, ModelState
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +32,13 @@ DEFAULT_EXPIRING_WITHIN_DAYS = 3
 
 
 def is_produce(product: Product) -> bool:
-    return product.category.lower() in FRESH_CATEGORIES
+    """True unless the product is one of the excluded packaged items (name check, D-48)."""
+    return product.name.lower() not in EXCLUDED_NAMES
 
 
 def _produce_only():
-    """SQL condition matching is_produce(), so LIMIT applies only after this filter."""
-    return func.lower(Product.category).in_(FRESH_CATEGORIES)
+    """SQL version of is_produce(), so LIMIT applies only after this filter."""
+    return func.lower(Product.name).not_in(EXCLUDED_NAMES)
 
 
 def _f(value: Decimal | None, places: int = 3) -> float | None:

@@ -28,17 +28,11 @@ def _clean_text(value: str | None) -> str | None:
     return value or None
 
 
-PRODUCE_CATEGORIES = ("fruit", "vegetable")  # same set as freshness_service.FRESH_CATEGORIES
-
-
-def _produce_category(value):
-    """RetailVision tracks fresh produce only (D-48): the category must be fruit or vegetable."""
+def _tidy_category(value):
+    """Any category is allowed; this only trims extra spaces."""
     if value is None:
         return None
-    value = _clean_text(value) if isinstance(value, str) else value
-    if not isinstance(value, str) or value.lower() not in PRODUCE_CATEGORIES:
-        raise ValueError("category must be 'fruit' or 'vegetable' (RetailVision tracks fresh produce only)")
-    return value.lower()
+    return _clean_text(value) if isinstance(value, str) else value
 
 
 class _Strict(BaseModel):
@@ -49,7 +43,7 @@ class _Strict(BaseModel):
 
 class ProductCreate(_Strict):
     name: str = Field(min_length=1, max_length=100)
-    category: str = Field(min_length=1, max_length=50, description="'fruit' or 'vegetable'")
+    category: str = Field(min_length=1, max_length=50, description="e.g. fruit, vegetable, dairy")
     unit: str = Field("kg", min_length=1, max_length=20)
     purchase_price: Decimal = Field(Decimal("0"), ge=0, le=MONEY_MAX, decimal_places=2)
     selling_price: Decimal = Field(Decimal("0"), ge=0, le=MONEY_MAX, decimal_places=2)
@@ -59,7 +53,7 @@ class ProductCreate(_Strict):
 
     _clean = field_validator("name", "unit", "sku", mode="before")(
         lambda v: _clean_text(v) if isinstance(v, str) else v)
-    _category = field_validator("category", mode="before")(_produce_category)
+    _category = field_validator("category", mode="before")(_tidy_category)
 
 
 class ProductUpdate(_Strict):
@@ -76,7 +70,7 @@ class ProductUpdate(_Strict):
 
     _clean = field_validator("name", "unit", "sku", mode="before")(
         lambda v: _clean_text(v) if isinstance(v, str) else v)
-    _category = field_validator("category", mode="before")(_produce_category)
+    _category = field_validator("category", mode="before")(_tidy_category)
 
 
 class ProductOut(BaseModel):

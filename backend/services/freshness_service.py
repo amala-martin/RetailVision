@@ -27,6 +27,9 @@ logger = logging.getLogger(__name__)
 
 DISPLAY_NAMES = {"Fresh": "Fresh", "Mild": "Semi-Fresh", "Rotten": "Rotten"}
 FRESH_CATEGORIES = {"fruit", "vegetable"}
+# Packaged items that are not tracked (D-48). Matched on the product name, ignoring capitals.
+# Add or correct names here if yours are spelled differently.
+EXCLUDED_NAMES = ("noodles", "noodle", "biscuit", "biscuits", "chips")
 MODEL_UNAVAILABLE_DETAIL = (
     "The freshness model is not available on the server, so images cannot be analysed right now. "
     "Ask the administrator to install the model files (see reports/freshness/MODEL_CARD.md) and restart the API."
@@ -97,11 +100,11 @@ def analyze_image(db: Session, state: ModelState, data: bytes, product_id: int |
     product = None
     if product_id is not None:
         product = db.get(Product, product_id)
-        if product is None or product.category.lower() not in FRESH_CATEGORIES:
+        if product is None or product.name.lower() in EXCLUDED_NAMES:
             raise AnalysisError(404, f"Product {product_id} does not exist.")
     if batch_id is not None:
         batch = db.get(StockBatch, batch_id)
-        if batch is None or batch.product.category.lower() not in FRESH_CATEGORIES:
+        if batch is None or batch.product.name.lower() in EXCLUDED_NAMES:
             raise AnalysisError(404, f"Batch {batch_id} does not exist.")
         if product is not None and batch.product_id != product.id:
             raise AnalysisError(422, f"Batch {batch.batch_code} is {batch.product.name}, not {product.name}.")

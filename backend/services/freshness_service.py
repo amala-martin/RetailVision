@@ -97,11 +97,11 @@ def analyze_image(db: Session, state: ModelState, data: bytes, product_id: int |
     product = None
     if product_id is not None:
         product = db.get(Product, product_id)
-        if product is None:
+        if product is None or product.category.lower() not in FRESH_CATEGORIES:
             raise AnalysisError(404, f"Product {product_id} does not exist.")
     if batch_id is not None:
         batch = db.get(StockBatch, batch_id)
-        if batch is None:
+        if batch is None or batch.product.category.lower() not in FRESH_CATEGORIES:
             raise AnalysisError(404, f"Batch {batch_id} does not exist.")
         if product is not None and batch.product_id != product.id:
             raise AnalysisError(422, f"Batch {batch.batch_code} is {batch.product.name}, not {product.name}.")

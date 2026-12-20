@@ -31,31 +31,19 @@ def _derive_condition_and_status(item: dict) -> tuple[str, str]:
     """Compute human-readable condition string and action status."""
     qty = float(item.get("quantity", 0) or 0)
     reorder = float(item.get("reorder_point", 0) or 0)
-    item_type = item.get("type", "")
     days_left = item.get("nearest_expiry_days")
 
-    if item_type == "fresh":
-        f_class = item.get("last_freshness_class") or "Not checked"
-        score = item.get("last_freshness_score")
-        condition = f"{f_class} ({score:.0f}/100)" if score is not None else f_class
-        if days_left is not None:
-            condition += f", {'expired' if int(days_left) < 0 else f'{int(days_left)}d to expiry'}"
-        if days_left is not None and int(days_left) < 0:
-            return condition, "Expired"
-        if f_class in ("Spoiled", "Rotten"):   # demo label / model label; model output, check by eye
-            return condition, "Check quality"
-        if f_class in ("Near-expiry", "Semi-Fresh") or (days_left is not None and int(days_left) <= 2):
-            return condition, "Near expiry"
-    else:
-        if days_left is None:
-            condition = "No batches"
-        elif int(days_left) < 0:
-            condition = f"Expired ({abs(int(days_left))}d ago)"
-            return condition, "Expired"
-        else:
-            condition = f"{int(days_left)} days to expiry"
-            if int(days_left) <= 7:
-                return condition, "Near expiry"
+    f_class = item.get("last_freshness_class") or "Not checked"
+    score = item.get("last_freshness_score")
+    condition = f"{f_class} ({score:.0f}/100)" if score is not None else f_class
+    if days_left is not None:
+        condition += f", {'expired' if int(days_left) < 0 else f'{int(days_left)}d to expiry'}"
+    if days_left is not None and int(days_left) < 0:
+        return condition, "Expired"
+    if f_class in ("Spoiled", "Rotten"):   # demo label / model label; model output, check by eye
+        return condition, "Check quality"
+    if f_class in ("Near-expiry", "Semi-Fresh") or (days_left is not None and int(days_left) <= 2):
+        return condition, "Near expiry"
 
     if item.get("reorder_point_set", True) and qty <= reorder:
         return condition, "Low stock"
@@ -68,26 +56,17 @@ def render_inventory_page() -> None:
     st.title("Inventory Management")
     st.caption(f"Auto-refreshes every {config.AUTO_REFRESH_SECONDS}s")
 
-    type_filter = st.radio("Filter by product type", ["All", "Fresh", "Packaged"], horizontal=True)
-
     inventory = api_client.get_inventory()
     if not inventory:
         st.info("No inventory records available.")
     else:
-        filtered = [
-            row
-            for row in inventory
-            if type_filter == "All" or row.get("type", "").lower() == type_filter.lower()
-        ]
-
         rows_data = []
-        for row in filtered:
+        for row in inventory:
             condition, status = _derive_condition_and_status(row)
             rows_data.append(
                 {
                     "ID": int(row["product_id"]),
                     "Product": row["name"],
-                    "Type": row["type"].capitalize(),
                     "Quantity": _qty(row.get("quantity", 0)) + (f" {row['unit']}" if row.get("unit") else ""),
                     "Reorder Point": _qty(row.get("reorder_point", 0)) if row.get("reorder_point_set", True) else "not set",
                     "Condition": condition,
@@ -121,9 +100,9 @@ def render_inventory_page() -> None:
         st.subheader("Inline Quantity Edit")
         st.caption("Edit quantities directly in the table below and click Save changes.")
         edited_df = st.data_editor(
-            df_inv[["ID", "Product", "Type", "Quantity", "Reorder Point", "Status"]].assign(
+            df_inv[["ID", "Product", "Quantity", "Reorder Point", "Status"]].assign(
                 Quantity=lambda d: d["Quantity"].map(lambda q: int(float(str(q).split()[0])))),
-            disabled=["ID", "Product", "Type", "Reorder Point", "Status"],
+            disabled=["ID", "Product", "Reorder Point", "Status"],
             use_container_width=True,
             hide_index=True,
             key="inventory_editor",
@@ -177,7 +156,7 @@ def render_inventory_page() -> None:
         elif not products:
             st.caption("Product catalogue unavailable for tag pairing.")
         else:
-            prod_map = {f"{p['name']} ({p['type']})": p["id"] for p in products}
+            prod_map = {f"{p['name']} ({p['unit']})": p["id"] for p in products}
             for tag in unregistered:
                 uid = tag["uid"]
                 t1, t2, t3 = st.columns([2, 2, 1])

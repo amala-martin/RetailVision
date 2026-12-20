@@ -121,7 +121,7 @@ def _generate_tips(top_factors: list[dict]) -> list[str]:
             )
         elif "expiry" in feat:
             tips.append(
-                "Move packaged batches expiring within 7 days to the front shelf and apply clearance discounts before they expire."
+                "Move produce batches close to their expiry to the front shelf and apply clearance discounts before they spoil."
             )
         elif "expense" in feat or "rent" in feat or "wage" in feat:
             tips.append(

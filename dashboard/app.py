@@ -75,10 +75,9 @@ def render_overview() -> None:
     fresh_near_expiry = sum(
         1
         for item in inventory
-        if item.get("type") == "fresh"
-        and item.get("last_freshness_class") in ("Near-expiry", "Spoiled")
+        if item.get("last_freshness_class") in ("Near-expiry", "Spoiled")
     )
-    packaged_expiring_week = sum(
+    batches_expiring_week = sum(
         1
         for b in batches
         if b.get("days_left") is not None and 0 <= int(b["days_left"]) <= 7
@@ -104,9 +103,9 @@ def render_overview() -> None:
     col4, col5, col6 = st.columns(3)
     with col4:
         components.render_kpi_card(
-            "Packaged Expiring This Week",
-            str(packaged_expiring_week),
-            tone="warning" if packaged_expiring_week > 0 else "good",
+            "Batches Expiring This Week",
+            str(batches_expiring_week),
+            tone="warning" if batches_expiring_week > 0 else "good",
         )
     with col5:
         components.render_kpi_card(

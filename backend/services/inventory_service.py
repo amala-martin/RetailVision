@@ -5,8 +5,9 @@ Rules (DECISIONS.md D-37..D-41):
 - Expiry status is computed from dates at read time: expired (days_left < 0), expiring_soon
   (0..N days), ok, or unknown (no date). Nothing is auto-discarded or auto-changed.
 - A missing expiry is ESTIMATED as received_date + product.default_shelf_life_days only when the
-  retailer has set that shelf life; the batch is marked expiry_source="estimated". Packaged goods
-  must have a printed expiry date.
+  retailer has set that shelf life; the batch is marked expiry_source="estimated".
+- Fresh produce only (D-48): products must be in a produce category (fruit, vegetable). Any older
+  non-produce rows left in the database are not shown, and stock cannot be received for them.
 - Changes to stock happen only through explicit API calls (create batch, PATCH batch).
 """
 
@@ -30,8 +31,13 @@ logger = logging.getLogger(__name__)
 DEFAULT_EXPIRING_WITHIN_DAYS = 3
 
 
-def product_type(product: Product) -> str:
-    return "fresh" if product.category.lower() in FRESH_CATEGORIES else "packaged"
+def is_produce(product: Product) -> bool:
+    return product.category.lower() in FRESH_CATEGORIES
+
+
+def _produce_only():
+    """SQL condition matching is_produce(), so LIMIT applies only after this filter."""
+    return func.lower(Product.category).in_(FRESH_CATEGORIES)
 
 
 def _f(value: Decimal | None, places: int = 3) -> float | None:
@@ -44,7 +50,7 @@ def product_to_dict(p: Product, state: ModelState | None = None) -> dict:
     supported = ({n.lower() for n in (state.predictor.product_names or [])}
                  if state is not None and state.available else None)
     return {
-        "id": p.id, "name": p.name, "category": p.category, "unit": p.unit, "type": product_type(p),
+        "id": p.id, "name": p.name, "category": p.category, "unit": p.unit,
         "is_active": p.is_active,
         "model_supported": None if supported is None else p.name.lower() in supported,
         "sku": p.sku, "purchase_price": _f(p.purchase_price, 2), "selling_price": _f(p.selling_price, 2),
@@ -53,7 +59,7 @@ def product_to_dict(p: Product, state: ModelState | None = None) -> dict:
 
 
 def list_products(db: Session, state: ModelState, include_inactive: bool = False) -> list[dict]:
-    query = select(Product).order_by(Product.name)
+    query = select(Product).where(_produce_only()).order_by(Product.name)
     if not include_inactive:
         query = query.where(Product.is_active.is_(True))
     return [product_to_dict(p, state) for p in db.scalars(query)]
@@ -61,7 +67,7 @@ def list_products(db: Session, state: ModelState, include_inactive: bool = False
 
 def get_product(db: Session, product_id: int) -> Product:
     product = db.get(Product, product_id)
-    if product is None:
+    if product is None or not is_produce(product):
         raise ServiceError(404, f"Product {product_id} does not exist.")
     return product
 
@@ -160,7 +166,7 @@ def batches_to_dicts(db: Session, batches: list[StockBatch], today: date | None 
         days_left, status = expiry_info(b.expiry_date, today, within_days)
         out.append({
             "id": b.id, "batch_code": b.batch_code, "product_id": b.product_id, "product_name": b.product.name,
-            "product_type": product_type(b.product), "unit": b.product.unit,
+            "unit": b.product.unit,
             "quantity_received": _f(b.quantity_received), "quantity_remaining": _f(b.quantity_remaining),
             "quantity": _f(b.quantity_remaining), "unit_cost": _f(b.unit_cost, 2),
             "received_date": b.received_date, "manufactured_date": b.manufactured_date,
@@ -174,22 +180,18 @@ def batches_to_dicts(db: Session, batches: list[StockBatch], today: date | None 
 
 def get_batch(db: Session, batch_id: int) -> StockBatch:
     batch = db.get(StockBatch, batch_id)
-    if batch is None:
+    if batch is None or not is_produce(batch.product):
         raise ServiceError(404, f"Batch {batch_id} does not exist.")
     return batch
 
 
 def list_batches(db: Session, product_id: int | None = None, status: str | None = "active",
-                 product_kind: str | None = None, limit: int = 200) -> list[StockBatch]:
-    query = select(StockBatch).join(StockBatch.product)
+                 limit: int = 200) -> list[StockBatch]:
+    query = select(StockBatch).join(StockBatch.product).where(_produce_only())
     if product_id is not None:
         query = query.where(StockBatch.product_id == product_id)
     if status is not None:
         query = query.where(StockBatch.status == status)
-    if product_kind is not None:
-        # Filter in SQL (same rule as product_type()) so LIMIT applies only after every filter.
-        is_fresh = func.lower(Product.category).in_(FRESH_CATEGORIES)
-        query = query.where(is_fresh if product_kind == "fresh" else ~is_fresh)
     return list(db.scalars(query.order_by(StockBatch.received_date.desc(), StockBatch.id.desc()).limit(limit)))
 
 
@@ -205,8 +207,6 @@ def create_batch(db: Session, data: BatchCreate, today: date | None = None) -> S
         raise ServiceError(422, "Manufactured date cannot be after the received date.")
 
     expiry, source = data.expiry_date, "label" if data.expiry_date else None
-    if expiry is None and product_type(product) == "packaged":
-        raise ServiceError(422, "Packaged products need the expiry date printed on the pack.")
     if expiry is None and product.default_shelf_life_days:
         expiry, source = received + timedelta(days=product.default_shelf_life_days), "estimated"
     if expiry is not None and expiry < received:
@@ -248,8 +248,6 @@ def update_batch(db: Session, batch_id: int, data: BatchUpdate) -> StockBatch:
             raise ServiceError(422, f"Remaining quantity cannot exceed the received quantity "
                                     f"({_f(batch.quantity_received)} {batch.product.unit}).")
     if "expiry_date" in changes:
-        if changes["expiry_date"] is None and product_type(batch.product) == "packaged":
-            raise ServiceError(422, "Packaged products need an expiry date.")
         if changes["expiry_date"] is not None and changes["expiry_date"] < batch.received_date:
             raise ServiceError(422, "Expiry date cannot be before the received date.")
         batch.expiry_source = "label" if changes["expiry_date"] is not None else None
@@ -271,7 +269,8 @@ def update_batch(db: Session, batch_id: int, data: BatchUpdate) -> StockBatch:
 def inventory_rows(db: Session, today: date | None = None,
                    within_days: int = DEFAULT_EXPIRING_WITHIN_DAYS) -> list[dict]:
     today = today or date.today()
-    products = list(db.scalars(select(Product).where(Product.is_active.is_(True)).order_by(Product.name)))
+    products = list(db.scalars(select(Product).where(Product.is_active.is_(True), _produce_only())
+                               .order_by(Product.name)))
     active = list(db.scalars(select(StockBatch).where(StockBatch.status == "active")))
     by_product: dict[int, list[StockBatch]] = defaultdict(list)
     for b in active:
@@ -294,7 +293,7 @@ def inventory_rows(db: Session, today: date | None = None,
         check = latest.get(p.id)
         reorder_set = p.reorder_point is not None
         rows.append({
-            "product_id": p.id, "name": p.name, "type": product_type(p), "unit": p.unit,
+            "product_id": p.id, "name": p.name, "unit": p.unit,
             "quantity": _f(qty), "reorder_point": _f(p.reorder_point) if reorder_set else 0.0,
             "reorder_point_set": reorder_set, "low_stock": reorder_set and qty <= p.reorder_point,
             "active_batches": len(batches), "nearest_expiry_days": nearest,

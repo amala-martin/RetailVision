@@ -185,23 +185,19 @@ def test_inventory_summary_alerts(api):
     assert api.get("/api/v1/inventory/summary", params={"expiring_within_days": 1}).json()["expiring_soon"] == []
 
 
-# ---------------------------------------------------------------- produce only (D-48)
+# ---------------------------------------------------------------- packaged items hidden (D-48)
 
-@pytest.mark.parametrize("category", ["snacks", "packaged", "dairy", "Beverages"])
-def test_non_produce_categories_rejected(api, category):
-    resp = api.post("/api/v1/products", json={"name": "Biscuits", "category": category, "unit": "pc"})
-    assert resp.status_code == 422 and "fresh produce" in resp.text
+def test_excluded_names_are_hidden_but_other_products_are_not(api, db_session):
+    from decimal import Decimal
 
+    from backend.models import Product
 
-def test_category_cannot_be_changed_to_non_produce(api):
-    p = make_product(api)
-    assert api.patch(f"/api/v1/products/{p['id']}", json={"category": "snacks"}).status_code == 422
-    assert api.patch(f"/api/v1/products/{p['id']}", json={"category": None}).status_code == 422
-    assert api.patch(f"/api/v1/products/{p['id']}", json={"category": "fruit"}).json()["category"] == "fruit"
-
-
-def test_category_is_normalised(api):
-    assert make_product(api, name="Apple", category=" FRUIT ")["category"] == "fruit"
+    for name, cat in [("Noodles", "snacks"), ("Biscuit", "packaged"), ("Chips", "snacks"),
+                      ("Milk", "dairy"), ("Rice", "grocery")]:
+        db_session.add(Product(name=name, category=cat, unit="pc",
+                               purchase_price=Decimal("0"), selling_price=Decimal("0")))
+    db_session.commit()
+    assert [p["name"] for p in api.get("/api/v1/products").json()] == ["Milk", "Rice"]
 
 
 def test_batches_have_no_type_filter(api):
@@ -213,7 +209,7 @@ def test_batches_have_no_type_filter(api):
 
 @pytest.fixture
 def legacy_packaged(db_session):
-    """A non-produce product with active batches, as left in a database from before D-48 (inserted directly)."""
+    """A packaged product with active batches, as left in a database from before D-48 (inserted directly)."""
     from decimal import Decimal
 
     from backend.models import Product
@@ -303,12 +299,14 @@ def test_expiry_window_labels_batches_but_does_not_filter(api, mixed_batches):
     assert [(r["id"], r["expiry_status"]) for r in rows] == [(m["b1"]["id"], "expiring_soon")]
 
 
-def test_produce_filter_is_case_insensitive_on_category(api, db_session):
+def test_name_filter_ignores_capitals(api, db_session):
     from decimal import Decimal
 
     from backend.models import Product
 
-    db_session.add(Product(name="Apple", category="FRUIT", unit="kg",  # older row stored in upper case
+    db_session.add(Product(name="Apple", category="FRUIT", unit="kg",  # shown whatever the category spelling
+                           purchase_price=Decimal("0"), selling_price=Decimal("0")))
+    db_session.add(Product(name="CHIPS", category="snacks", unit="pc",  # excluded name, any capitals
                            purchase_price=Decimal("0"), selling_price=Decimal("0")))
     db_session.commit()
     assert [p["name"] for p in api.get("/api/v1/products").json()] == ["Apple"]

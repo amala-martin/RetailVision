@@ -1,4 +1,4 @@
-"""One received lot of a product (a delivery of 20 kg of tomatoes, or 48 packets of biscuits).
+"""One received lot of a product (for example a delivery of 20 kg of tomatoes).
 
 Stock on hand for a product is the sum of `quantity_remaining` over its active batches; it is
 never stored separately, so there is a single source of truth. "Expired" and "expiring soon"
@@ -41,7 +41,7 @@ class StockBatch(TimestampMixin, Base):
     quantity_remaining: Mapped[Decimal] = mapped_column(Numeric(10, 3), nullable=False)
     unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     received_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
-    manufactured_date: Mapped[date | None] = mapped_column(Date)  # printed on packaged goods
+    manufactured_date: Mapped[date | None] = mapped_column(Date)  # optional; column kept from before the produce-only change (D-48)
     expiry_date: Mapped[date | None] = mapped_column(Date, index=True)
     expiry_source: Mapped[str | None] = mapped_column(String(10))
     supplier: Mapped[str | None] = mapped_column(String(120))

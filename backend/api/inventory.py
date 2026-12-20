@@ -18,14 +18,12 @@ WITHIN = Query(service.DEFAULT_EXPIRING_WITHIN_DAYS, ge=0, le=60,
 def list_batches(
     product_id: int | None = Query(None),
     status_filter: str | None = Query("active", alias="status", pattern="^(active|depleted|discarded|all)$"),
-    product_type: str | None = Query(None, pattern="^(fresh|packaged)$"),
     expiring_within_days: int = WITHIN,
     limit: int = Query(200, ge=1, le=1000),
     db: Session = Depends(get_db),
 ) -> list[dict]:
     """Batches, newest received first. Default: active batches only (status=all for every batch)."""
-    batches = service.list_batches(db, product_id, None if status_filter == "all" else status_filter,
-                                   product_type, limit)
+    batches = service.list_batches(db, product_id, None if status_filter == "all" else status_filter, limit)
     return service.batches_to_dicts(db, batches, within_days=expiring_within_days)
 
 

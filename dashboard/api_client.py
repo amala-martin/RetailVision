@@ -148,12 +148,10 @@ def _cached_get_inventory(use_mock: bool, base_url: str) -> list[dict[str, Any]]
 
 
 @st.cache_data(ttl=30, show_spinner=False)
-def _cached_get_batches(use_mock: bool, base_url: str, product_type: str | None = None) -> list[dict[str, Any]]:
+def _cached_get_batches(use_mock: bool, base_url: str) -> list[dict[str, Any]]:
     if use_mock:
-        # Demo batches are packaged goods only.
-        return [] if product_type == "fresh" else mock_data.mock_get_batches()
-    params = {"product_type": product_type} if product_type else None
-    return _get_json("/batches", params)
+        return []  # demo mode has no stock batches; batch management is live only
+    return _get_json("/batches")
 
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -293,71 +291,21 @@ def get_pricing(product_id: int) -> dict[str, Any] | None:
         return None
 
 
-def scan_expiry(image_bytes: bytes, filename: str) -> dict[str, Any] | None:
-    """POST /expiry/scan (multipart image)."""
-    try:
-        if config.USE_MOCK:
-            return mock_data.mock_scan_expiry()
-        url = _url("/expiry/scan")
-        files = {"image": (filename, image_bytes, "image/jpeg")}
-        resp = requests.post(url, files=files, timeout=config.API_TIMEOUT_SECONDS)
-        resp.raise_for_status()
-        return resp.json()
-    except Exception as exc:
-        _friendly_error("scanning packet expiry date", exc)
-        return None
-
-
-def get_batches(product_type: str | None = None) -> list[dict[str, Any]]:
+def get_batches() -> list[dict[str, Any]]:
     """GET /batches (active batches) sorted by days_left; batches without an expiry date sort last."""
     try:
-        batches = _cached_get_batches(config.USE_MOCK, config.API_BASE_URL, product_type)
+        batches = _cached_get_batches(config.USE_MOCK, config.API_BASE_URL)
         return sorted(batches, key=lambda b: 9999 if b.get("days_left") is None else b["days_left"])
     except Exception as exc:
         _friendly_error("loading stock batches", exc)
         return []
 
 
-def create_batch(
-    product_id: int,
-    expiry_date: str,
-    quantity: int,
-    entered_by: str = "manual",
-    mfg_date: str | None = None,
-) -> dict[str, Any] | None:
-    """POST /batches."""
-    try:
-        payload: dict[str, Any] = {
-            "product_id": int(product_id),
-            "expiry_date": expiry_date,
-            "quantity": int(quantity),
-            "entered_by": entered_by,
-        }
-        if mfg_date:
-            payload["mfg_date"] = mfg_date
-
-        if config.USE_MOCK:
-            result = mock_data.mock_create_batch(
-                product_id=int(product_id),
-                expiry_date=expiry_date,
-                quantity=int(quantity),
-                entered_by=entered_by,
-                mfg_date=mfg_date,
-            )
-        else:
-            result = _post_json("/batches", payload)
-        st.cache_data.clear()
-        return result
-    except Exception as exc:
-        _friendly_error("saving packaged batch", exc)
-        return None
-
-
 LIVE_ONLY_NOTE = "Batch management needs the backend: start the dashboard in live mode (unset RETAILVISION_USE_MOCK)."
 
 
 def receive_batch(payload: dict[str, Any]) -> dict[str, Any] | None:
-    """POST /batches with the full batch fields (produce or packaged). Live mode only."""
+    """POST /batches with the full batch fields. Live mode only."""
     if config.USE_MOCK:
         st.info(LIVE_ONLY_NOTE)
         return None

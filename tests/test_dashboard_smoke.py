@@ -124,7 +124,6 @@ def test_freshness_page_live_unsupported_photo_warns_and_saves_nothing(dashboard
 # ---------------------------------------------------------------- inventory (live)
 
 INVENTORY_PAGE = "pages/3_Inventory.py"
-PACKAGED_PAGE = "pages/2_Packaged_Expiry.py"
 
 
 def _api_batch(dashboard, product_id, **extra):
@@ -167,15 +166,15 @@ def test_inventory_page_live_receive_form_creates_batch(dashboard, live_backend,
     assert db_session.query(StockBatch).count() == 1
 
 
-def test_packaged_page_live_ignores_produce_batches(dashboard, live_backend, seeded_products):
-    from datetime import date, timedelta
-
-    _api_batch(dashboard, seeded_products["Banana"])                      # produce batch, no expiry
-    _api_batch(dashboard, seeded_products["Biscuits"], expiry_date=(date.today() + timedelta(days=30)).isoformat())
-    at = run_page(PACKAGED_PAGE)
+def test_no_packaged_page_and_no_packaged_rows(dashboard, live_backend, seeded_products):
+    # Produce only (D-48): the Packaged Expiry page is gone, and the seeded non-produce row is not listed.
+    assert not list((DASHBOARD_DIR / "pages").glob("*ackaged*"))
+    _api_batch(dashboard, seeded_products["Banana"])
+    at = run_page(INVENTORY_PAGE)
     assert not at.exception, [e.value for e in at.exception]
-    table = at.dataframe[-1].value
-    assert list(table["Product"]) == ["Biscuits"]
+    assert "Biscuits" not in set(at.dataframe[0].value["Product"])
+    assert "Type" not in at.dataframe[0].value.columns
+    assert not any(r.label == "Filter by product type" for r in at.radio)  # Fresh / Packaged filter gone
 
 
 def test_freshness_page_live_links_check_to_batch(dashboard, live_backend, db_session, seeded_products):

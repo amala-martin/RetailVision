@@ -8,11 +8,10 @@ def test_products_endpoint_lists_supported_products(api_client, seeded_products)
     products = api_client.get("/api/v1/products").json()
     by_name = {p["name"]: p for p in products}
     for name, category in SUPPORTED_PRODUCTS:
-        assert by_name[name]["type"] == "fresh"
         assert by_name[name]["category"] == category
         assert by_name[name]["model_supported"] is True
-    assert by_name["Biscuits"]["type"] == "packaged"
-    assert by_name["Biscuits"]["model_supported"] is False
+    assert "Biscuits" not in by_name  # older non-produce row in the database is hidden (D-48)
+    assert all("type" not in p for p in products)
     assert [p["name"] for p in products] == sorted(p["name"] for p in products)
 
 

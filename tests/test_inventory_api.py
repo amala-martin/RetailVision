@@ -44,7 +44,7 @@ def make_batch(api, product_id, **overrides):
 
 def test_create_and_update_product(api):
     p = make_product(api, sku="VEG-TOM-01", reorder_point=5, default_shelf_life_days=6)
-    assert p["type"] == "fresh" and p["sku"] == "VEG-TOM-01" and p["reorder_point"] == 5.0
+    assert "type" not in p and p["sku"] == "VEG-TOM-01" and p["reorder_point"] == 5.0
     assert p["purchase_price"] == 0.0  # not set yet
 
     resp = api.patch(f"/api/v1/products/{p['id']}", json={"purchase_price": 22.5, "selling_price": 30})
@@ -95,12 +95,12 @@ def test_expiry_estimated_from_shelf_life_and_labelled(api):
 
 
 def test_dashboard_field_aliases_accepted(api):
-    p = make_product(api, name="Biscuits", category="snacks", unit="pc")
-    resp = api.post("/api/v1/batches", json={"product_id": p["id"], "quantity": 48, "expiry_date": d(90),
-                                             "mfg_date": d(-10), "entered_by": "ocr"})
+    p = make_product(api)
+    resp = api.post("/api/v1/batches", json={"product_id": p["id"], "quantity": 48, "expiry_date": d(9),
+                                             "mfg_date": d(-1), "entered_by": "api"})
     assert resp.status_code == 201, resp.text
-    assert resp.json()["quantity"] == 48 and resp.json()["manufactured_date"] == d(-10)
-    assert resp.json()["product_type"] == "packaged"
+    assert resp.json()["quantity"] == 48 and resp.json()["manufactured_date"] == d(-1)
+    assert "product_type" not in resp.json()
 
 
 @pytest.mark.parametrize("extra, status", [
@@ -116,11 +116,10 @@ def test_batch_validation(api, extra, status):
     assert api.post("/api/v1/batches", json={"product_id": p["id"], "quantity_received": 3, **extra}).status_code == status
 
 
-def test_packaged_needs_expiry_and_codes_are_unique(api):
-    snacks = make_product(api, name="Biscuits", category="snacks", unit="pc")
-    resp = api.post("/api/v1/batches", json={"product_id": snacks["id"], "quantity_received": 5})
-    assert resp.status_code == 422 and "expiry date" in resp.json()["detail"]
+def test_no_expiry_needed_and_codes_are_unique(api):
     p = make_product(api)
+    b = make_batch(api, p["id"])  # no expiry and no shelf life set: accepted, expiry unknown
+    assert b["expiry_date"] is None and b["expiry_status"] == "unknown"
     make_batch(api, p["id"], batch_code="LOT-7")
     assert api.post("/api/v1/batches", json={"product_id": p["id"], "quantity_received": 1,
                                              "batch_code": "LOT-7"}).status_code == 409
@@ -173,8 +172,8 @@ def test_inventory_summary_alerts(api):
     tom = make_product(api, reorder_point=15)
     make_batch(api, tom["id"], quantity_received=8, expiry_date=d(2))
     make_batch(api, tom["id"], quantity_received=4, received_date=d(-5), expiry_date=d(-1))
-    snacks = make_product(api, name="Biscuits", category="snacks", unit="pc")
-    make_batch(api, snacks["id"], quantity_received=48, expiry_date=d(200))
+    pine = make_product(api, name="Pineapple", category="fruit", unit="pc")
+    make_batch(api, pine["id"], quantity_received=48, expiry_date=d(20))
 
     s = api.get("/api/v1/inventory/summary").json()
     assert s["stock_by_unit"] == {"kg": 12.0, "pc": 48.0}               # units never added together
@@ -186,29 +185,93 @@ def test_inventory_summary_alerts(api):
     assert api.get("/api/v1/inventory/summary", params={"expiring_within_days": 1}).json()["expiring_soon"] == []
 
 
-def test_product_type_filter(api):
+# ---------------------------------------------------------------- produce only (D-48)
+
+@pytest.mark.parametrize("category", ["snacks", "packaged", "dairy", "Beverages"])
+def test_non_produce_categories_rejected(api, category):
+    resp = api.post("/api/v1/products", json={"name": "Biscuits", "category": category, "unit": "pc"})
+    assert resp.status_code == 422 and "fresh produce" in resp.text
+
+
+def test_category_cannot_be_changed_to_non_produce(api):
+    p = make_product(api)
+    assert api.patch(f"/api/v1/products/{p['id']}", json={"category": "snacks"}).status_code == 422
+    assert api.patch(f"/api/v1/products/{p['id']}", json={"category": None}).status_code == 422
+    assert api.patch(f"/api/v1/products/{p['id']}", json={"category": "fruit"}).json()["category"] == "fruit"
+
+
+def test_category_is_normalised(api):
+    assert make_product(api, name="Apple", category=" FRUIT ")["category"] == "fruit"
+
+
+def test_batches_have_no_type_filter(api):
     tom = make_product(api)
-    snacks = make_product(api, name="Biscuits", category="snacks", unit="pc")
     make_batch(api, tom["id"])
-    make_batch(api, snacks["id"], expiry_date=d(30))
-    packaged = api.get("/api/v1/batches", params={"product_type": "packaged"}).json()
-    assert [b["product_name"] for b in packaged] == ["Biscuits"]
+    # The old product_type parameter is gone; FastAPI ignores unknown query parameters.
+    assert len(api.get("/api/v1/batches", params={"product_type": "packaged"}).json()) == 1
+
+
+@pytest.fixture
+def legacy_packaged(db_session):
+    """A non-produce product with active batches, as left in a database from before D-48 (inserted directly)."""
+    from decimal import Decimal
+
+    from backend.models import Product
+
+    biscuits = Product(name="Biscuits", category="snacks", unit="pc",
+                       purchase_price=Decimal("10.00"), selling_price=Decimal("15.00"), reorder_point=Decimal("100"))
+    db_session.add(biscuits)
+    db_session.flush()
+    batches = [StockBatch(batch_code=f"OLD-{i}", product_id=biscuits.id, quantity_received=Decimal("48"),
+                          quantity_remaining=Decimal("48"), received_date=TODAY, expiry_date=TODAY + timedelta(days=i),
+                          status="active", entered_by="ocr") for i in range(1, 4)]
+    db_session.add_all(batches)
+    db_session.commit()
+    return {"product_id": biscuits.id, "batch_ids": [b.id for b in batches]}
+
+
+def test_legacy_non_produce_rows_are_hidden(api, legacy_packaged):
+    tom = make_product(api, reorder_point=15)
+    make_batch(api, tom["id"], quantity_received=5, expiry_date=d(1))
+    pid, bid = legacy_packaged["product_id"], legacy_packaged["batch_ids"][0]
+
+    assert [p["name"] for p in api.get("/api/v1/products").json()] == ["Tomato"]
+    assert api.get(f"/api/v1/products/{pid}").status_code == 404
+    assert [r["name"] for r in api.get("/api/v1/inventory").json()] == ["Tomato"]
+    assert {b["product_name"] for b in api.get("/api/v1/batches", params={"status": "all"}).json()} == {"Tomato"}
+    assert api.get(f"/api/v1/batches/{bid}").status_code == 404
+    assert api.patch(f"/api/v1/batches/{bid}", json={"notes": "x"}).status_code == 404
+    s = api.get("/api/v1/inventory/summary").json()
+    assert s["products_tracked"] == 1 and s["stock_by_unit"] == {"kg": 5.0}
+    assert [a["product_name"] for a in s["expiring_soon"]] == ["Tomato"]   # legacy batches expire in 1-3 days
+    assert [r["name"] for r in s["low_stock"]] == ["Tomato"]               # legacy reorder point 100 ignored
+
+
+def test_legacy_non_produce_product_cannot_receive_stock(api, legacy_packaged):
+    resp = api.post("/api/v1/batches", json={"product_id": legacy_packaged["product_id"], "quantity_received": 1})
+    assert resp.status_code == 404
+
+
+def test_legacy_rows_are_kept_in_the_database(api, db_session, legacy_packaged):
+    from backend.models import Product
+
+    api.get("/api/v1/inventory/summary")
+    assert db_session.get(Product, legacy_packaged["product_id"]) is not None   # hidden, never deleted
+    assert db_session.query(StockBatch).count() == 3
 
 
 # ---------------------------------------------------------------- batch list: limit after all filters
 
 @pytest.fixture
-def mixed_batches(api):
-    """3 old packaged batches (biscuits active, juice active, juice discarded) buried under 5 newer fresh ones."""
+def mixed_batches(api, legacy_packaged):
+    """5 produce batches (tomato 3 active, banana 1 active + 1 discarded) plus newer legacy non-produce batches."""
     tom = make_product(api)
-    biscuits = make_product(api, name="Biscuits", category="snacks", unit="pc")
-    juice = make_product(api, name="Juice", category="Beverages", unit="pc")
-    b1 = make_batch(api, biscuits["id"], received_date=d(-10), expiry_date=d(2))
-    j1 = make_batch(api, juice["id"], received_date=d(-9), expiry_date=d(20))
-    j2 = make_batch(api, juice["id"], received_date=d(-8), expiry_date=d(1))
-    api.patch(f"/api/v1/batches/{j2['id']}", json={"status": "discarded"}).raise_for_status()
-    fresh = [make_batch(api, tom["id"], received_date=d(-i)) for i in range(5)]
-    return {"tom": tom, "biscuits": biscuits, "juice": juice, "b1": b1, "j1": j1, "j2": j2, "fresh": fresh}
+    ban = make_product(api, name="Banana", category="fruit")
+    old = [make_batch(api, tom["id"], received_date=d(-i)) for i in range(3, 6)]
+    b1 = make_batch(api, ban["id"], received_date=d(-2), expiry_date=d(1))
+    b2 = make_batch(api, ban["id"], received_date=d(-1), expiry_date=d(2))
+    api.patch(f"/api/v1/batches/{b2['id']}", json={"status": "discarded"}).raise_for_status()
+    return {"tom": tom, "ban": ban, "old": old, "b1": b1, "b2": b2}
 
 
 def ids(resp):
@@ -216,54 +279,39 @@ def ids(resp):
     return [b["id"] for b in resp.json()]
 
 
-def test_limit_applies_after_product_type_filter(api, mixed_batches):
+def test_limit_applies_after_produce_filter(api, mixed_batches):
     m = mixed_batches
-    # Regression: the limit used to be applied before the type filter, so the 2 newest (fresh) batches
-    # filled the page and no packaged batch came back.
-    assert ids(api.get("/api/v1/batches", params={"product_type": "packaged", "limit": 2})) == \
-        [m["j1"]["id"], m["b1"]["id"]]
-    assert ids(api.get("/api/v1/batches", params={"product_type": "packaged", "limit": 1})) == [m["j1"]["id"]]
-    assert ids(api.get("/api/v1/batches", params={"product_type": "fresh", "limit": 3})) == \
-        [b["id"] for b in m["fresh"][:3]]
+    # The legacy batches are the newest; LIMIT must still be filled with produce batches.
+    assert ids(api.get("/api/v1/batches", params={"limit": 2})) == [m["b1"]["id"], m["old"][0]["id"]]
+    assert len(ids(api.get("/api/v1/batches"))) == 4  # all active produce batches (discarded excluded)
 
 
-def test_limit_without_type_filter_is_unchanged(api, mixed_batches):
+def test_status_and_product_filters(api, mixed_batches):
     m = mixed_batches
-    assert ids(api.get("/api/v1/batches", params={"limit": 3})) == [b["id"] for b in m["fresh"][:3]]
-    assert len(ids(api.get("/api/v1/batches"))) == 7  # all active batches (discarded excluded by default)
-
-
-def test_type_filter_combined_with_status(api, mixed_batches):
-    m = mixed_batches
-    assert ids(api.get("/api/v1/batches", params={"product_type": "packaged", "status": "discarded"})) == \
-        [m["j2"]["id"]]
-    assert ids(api.get("/api/v1/batches", params={"product_type": "packaged", "status": "all", "limit": 2})) == \
-        [m["j2"]["id"], m["j1"]["id"]]
-    assert ids(api.get("/api/v1/batches", params={"product_type": "fresh", "status": "discarded"})) == []
-
-
-def test_type_filter_combined_with_product_id(api, mixed_batches):
-    m = mixed_batches
-    params = {"product_id": m["juice"]["id"], "product_type": "packaged", "status": "all", "limit": 1}
-    assert ids(api.get("/api/v1/batches", params=params)) == [m["j2"]["id"]]
-    # A product that is not of the requested type yields nothing.
-    assert ids(api.get("/api/v1/batches", params={"product_id": m["tom"]["id"], "product_type": "packaged"})) == []
+    assert ids(api.get("/api/v1/batches", params={"status": "discarded"})) == [m["b2"]["id"]]
+    assert ids(api.get("/api/v1/batches", params={"status": "all", "limit": 2})) == [m["b2"]["id"], m["b1"]["id"]]
+    params = {"product_id": m["ban"]["id"], "status": "all", "limit": 1}
+    assert ids(api.get("/api/v1/batches", params=params)) == [m["b2"]["id"]]
 
 
 def test_expiry_window_labels_batches_but_does_not_filter(api, mixed_batches):
     # `expiring_within_days` only sets the expiry_status label (documented behaviour); it never removes batches.
     m = mixed_batches
-    rows = api.get("/api/v1/batches", params={"product_type": "packaged", "expiring_within_days": 1, "limit": 2}).json()
-    assert [(r["id"], r["expiry_status"]) for r in rows] == [(m["j1"]["id"], "ok"), (m["b1"]["id"], "ok")]
-    rows = api.get("/api/v1/batches", params={"product_type": "packaged", "expiring_within_days": 5, "limit": 2}).json()
-    assert [(r["id"], r["expiry_status"]) for r in rows] == [(m["j1"]["id"], "ok"), (m["b1"]["id"], "expiring_soon")]
+    rows = api.get("/api/v1/batches", params={"product_id": m["ban"]["id"], "expiring_within_days": 0}).json()
+    assert [(r["id"], r["expiry_status"]) for r in rows] == [(m["b1"]["id"], "ok")]
+    rows = api.get("/api/v1/batches", params={"product_id": m["ban"]["id"], "expiring_within_days": 1}).json()
+    assert [(r["id"], r["expiry_status"]) for r in rows] == [(m["b1"]["id"], "expiring_soon")]
 
 
-def test_type_filter_is_case_insensitive_on_category(api):
-    upper = make_product(api, name="Apple", category="FRUIT")
-    make_batch(api, upper["id"])
-    assert [b["product_type"] for b in api.get("/api/v1/batches", params={"product_type": "fresh"}).json()] == ["fresh"]
-    assert api.get("/api/v1/batches", params={"product_type": "packaged"}).json() == []
+def test_produce_filter_is_case_insensitive_on_category(api, db_session):
+    from decimal import Decimal
+
+    from backend.models import Product
+
+    db_session.add(Product(name="Apple", category="FRUIT", unit="kg",  # older row stored in upper case
+                           purchase_price=Decimal("0"), selling_price=Decimal("0")))
+    db_session.commit()
+    assert [p["name"] for p in api.get("/api/v1/products").json()] == ["Apple"]
 
 
 def test_list_batches_loads_products_in_one_query(db_session, api, mixed_batches):
@@ -277,11 +325,11 @@ def test_list_batches_loads_products_in_one_query(db_session, api, mixed_batches
     event.listen(engine, "before_cursor_execute", listener)
     try:
         db_session.expire_all()
-        batches = inventory_service.list_batches(db_session, status=None, product_kind="packaged", limit=10)
+        batches = inventory_service.list_batches(db_session, status=None, limit=10)
         [b.product.name for b in batches]
     finally:
         event.remove(engine, "before_cursor_execute", listener)
-    assert len(batches) == 3
+    assert len(batches) == 5
     assert len(statements) == 1, statements
 
 

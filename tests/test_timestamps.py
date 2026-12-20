@@ -166,7 +166,7 @@ def test_expiry_days_use_calendar_dates_only():
 
 
 def test_api_dates_have_no_time_or_zone(api_client):
-    product = api_client.post("/api/v1/products", json={"name": "Milk", "category": "dairy", "unit": "pc"}).json()
+    product = api_client.post("/api/v1/products", json={"name": "Okra", "category": "vegetable", "unit": "kg"}).json()
     expiry = (date.today() + timedelta(days=1)).isoformat()
     batch = api_client.post("/api/v1/batches", json={"product_id": product["id"], "quantity_received": 4,
                                                      "expiry_date": expiry}).json()

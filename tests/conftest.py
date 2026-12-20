@@ -117,7 +117,7 @@ def api_client(make_api_client, stub_predictor) -> TestClient:
 
 @pytest.fixture
 def seeded_products(db_session):
-    """Insert the 8 supported products plus one packaged product into the test database."""
+    """Insert the 8 supported products plus one non-produce product left from before D-48 (hidden by the API)."""
     from backend.db.seed_products import plan_and_seed
     from backend.models import Product
     from decimal import Decimal

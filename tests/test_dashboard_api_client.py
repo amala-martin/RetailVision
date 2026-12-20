@@ -130,8 +130,8 @@ def test_live_errors_show_backend_message(dashboard, live_backend, monkeypatch):
 
 def test_live_products_from_backend(dashboard, live_backend, seeded_products):
     products = dashboard.api_client.get_products()
-    fresh = [p for p in products if p["type"] == "fresh"]
-    assert len(fresh) == 8 and all(p["model_supported"] for p in fresh)
+    # The seeded non-produce row ("Biscuits") is hidden by the backend (D-48).
+    assert len(products) == 8 and all(p["model_supported"] for p in products)
 
 
 def test_live_unsupported_photo_is_a_warning_not_an_error(dashboard, live_backend, stub_predictor,

@@ -124,22 +124,6 @@ def inject_mobile_css() -> None:
             font-weight: 700;
             margin-right: 10px;
         }}
-        .rv-ocr-box {{
-            background: #F4F7F4;
-            border: 1px solid {config.COLORS['border']};
-            border-radius: 8px;
-            padding: 12px;
-            font-family: monospace;
-            font-size: 0.9rem;
-            white-space: pre-wrap;
-        }}
-        .rv-highlight-date {{
-            background: #FEF08A;
-            color: #1B2A1E;
-            font-weight: 700;
-            padding: 1px 4px;
-            border-radius: 4px;
-        }}
         @media (max-width: 768px) {{
             [data-testid="stHorizontalBlock"] {{
                 flex-direction: column !important;
@@ -199,19 +183,6 @@ def freshness_tone(freshness_class: str) -> str:
     if normalized in ("near-expiry", "near_expiry", "semi-fresh", "mild"):
         return "warning"
     return "critical"
-
-
-def expiry_badge_info(days_left: int | None) -> tuple[str, str]:
-    """Return (badge_text, tone) for packaged item days left."""
-    if days_left is None:
-        return "Date needed", "warning"
-    if days_left < 0:
-        return "Expired", "expired"
-    if days_left < 3:
-        return f"{days_left} day(s) left", "critical"
-    if days_left <= 14:
-        return f"{days_left} days left", "warning"
-    return f"{days_left} days left", "good"
 
 
 def render_freshness_gauge(score: int | float) -> None:
@@ -288,8 +259,8 @@ DEMO_BANNER_TEXT = (
 )
 DEMO_SIDEBAR_TEXT = "DEMO MODE — sample data only"
 LIVE_SCOPE_NOTE = (
-    "Connected to the backend: **Freshness Check**, **Inventory** (products, stock batches) and the "
-    "packaged batch list. Sales, forecasts, pricing, expenses, business health, alerts, expiry scanning "
+    "Connected to the backend: **Freshness Check** and **Inventory** (products, stock batches). "
+    "Sales, forecasts, pricing, expenses, business health, alerts "
     "and RFID have no backend yet, so those sections stay empty here; sample figures are never shown "
     "in live mode."
 )
@@ -350,7 +321,7 @@ def render_login_gate() -> bool:
         return True
 
     st.title("RetailVision — Shop Login")
-    st.write("Sign in to manage produce freshness, packaged expiry, inventory, and sales.")
+    st.write("Sign in to manage produce freshness, inventory, and sales.")
 
     with st.form("login_form"):
         username = st.text_input("Username", placeholder="owner or staff")

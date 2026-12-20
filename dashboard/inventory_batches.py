@@ -81,18 +81,18 @@ def _receive_form(products: list[dict]) -> None:
         if not products:
             st.caption("No products in the catalogue.")
             return
-        by_label = {f"{p['name']} ({p['unit']}, {p['type']})": p for p in products}
+        by_label = {f"{p['name']} ({p['unit']})": p for p in products}
         with st.form("receive_batch", clear_on_submit=True):
             product = by_label[st.selectbox("Product", list(by_label))]
             quantity = st.number_input("Quantity received", min_value=0.0, step=0.5, format="%.3f")
             received = st.date_input("Received on", value=date.today(), max_value=date.today())
-            has_expiry = st.checkbox("I know the expiry date (printed or agreed with supplier)")
+            has_expiry = st.checkbox("I know the expiry date (agreed with supplier)")
             expiry = st.date_input("Expiry date", value=date.today(), min_value=received)
             supplier = st.text_input("Supplier (optional)", max_chars=120)
             unit_cost = st.number_input("Cost per unit (optional, 0 = not recorded)", min_value=0.0, step=1.0)
             notes = st.text_input("Notes (optional)", max_chars=255)
-            st.caption("Without an expiry date, fresh produce gets an ESTIMATED expiry only if the product has a "
-                       "default shelf life set (Product settings). Packaged goods need the printed date.")
+            st.caption("Without an expiry date, the batch gets an ESTIMATED expiry only if the product has a "
+                       "default shelf life set (Product settings).")
             if st.form_submit_button("Save batch", type="primary"):
                 if quantity <= 0:
                     st.error("Enter a quantity greater than 0.")

@@ -1,7 +1,7 @@
 """Deterministic mock data and in-memory state for RetailVision dashboard.
 
 Seeded at module load so initial data is identical on every run, while
-mutations (saving batches, updating stock, logging sales, resolving alerts,
+mutations (updating stock, logging sales, resolving alerts,
 adding expenses, registering RFID tags) persist across pages during a session.
 """
 
@@ -15,11 +15,8 @@ from typing import Any
 # Fixed seed for reproducible initial datasets and mock inference sequences
 _DATA_SEED = 42
 _FRESHNESS_SEED = 202
-_SCAN_SEED = 303
 
 _freshness_rng = random.Random(_FRESHNESS_SEED)
-_scan_rng = random.Random(_SCAN_SEED)
-_scan_counter = 0
 
 
 def _build_initial_state() -> dict[str, Any]:
@@ -28,113 +25,45 @@ def _build_initial_state() -> dict[str, Any]:
     today = date.today()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
-    # 3 fresh products and 3 packaged products with realistic Indian prices (INR)
+    # 3 fresh produce products with realistic Indian prices (INR)
     products = [
         {
             "id": 1,
             "name": "Tomato",
-            "type": "fresh",
             "category": "Vegetables",
             "unit": "kg",
             "cost_price": 28.0,
             "base_price": 40.0,
             "lead_time_days": 1,
             "safety_stock": 15,
-            "barcode": None,
         },
         {
             "id": 2,
             "name": "Banana",
-            "type": "fresh",
             "category": "Fruits",
             "unit": "dozen",
             "cost_price": 34.0,
             "base_price": 50.0,
             "lead_time_days": 1,
             "safety_stock": 12,
-            "barcode": None,
         },
         {
             "id": 3,
             "name": "Apple",
-            "type": "fresh",
             "category": "Fruits",
             "unit": "kg",
             "cost_price": 120.0,
             "base_price": 160.0,
             "lead_time_days": 2,
             "safety_stock": 10,
-            "barcode": None,
-        },
-        {
-            "id": 4,
-            "name": "Biscuits",
-            "type": "packaged",
-            "category": "Snacks",
-            "unit": "pack",
-            "cost_price": 16.0,
-            "base_price": 20.0,
-            "lead_time_days": 3,
-            "safety_stock": 25,
-            "barcode": "8901063012014",
-        },
-        {
-            "id": 5,
-            "name": "Chips",
-            "type": "packaged",
-            "category": "Snacks",
-            "unit": "pack",
-            "cost_price": 15.0,
-            "base_price": 20.0,
-            "lead_time_days": 3,
-            "safety_stock": 20,
-            "barcode": "8901491101837",
-        },
-        {
-            "id": 6,
-            "name": "Noodles",
-            "type": "packaged",
-            "category": "Instant Food",
-            "unit": "pack",
-            "cost_price": 11.0,
-            "base_price": 14.0,
-            "lead_time_days": 4,
-            "safety_stock": 30,
-            "barcode": "8901058851434",
         },
     ]
 
-    # 1-3 batches per packaged product, expiring between -2 and +60 days from today
-    batch_specs = [
-        (4, "Biscuits", -2, 6, "manual"),
-        (4, "Biscuits", 5, 18, "ocr"),
-        (4, "Biscuits", 42, 30, "ocr"),
-        (5, "Chips", 2, 10, "ocr"),
-        (5, "Chips", 26, 22, "manual"),
-        (6, "Noodles", 11, 14, "ocr"),
-        (6, "Noodles", 58, 28, "manual"),
-    ]
-    batches: list[dict[str, Any]] = []
-    for idx, (pid, pname, offset_days, qty, entered_by) in enumerate(batch_specs, start=1):
-        exp = today + timedelta(days=offset_days)
-        batches.append(
-            {
-                "id": idx,
-                "product_id": pid,
-                "product_name": pname,
-                "expiry_date": exp.isoformat(),
-                "days_left": offset_days,
-                "quantity": qty,
-                "entered_by": entered_by,
-            }
-        )
-
-    # Inventory entries for all 6 products
+    # Inventory entries for all 3 products
     inventory = [
         {
             "product_id": 1,
             "name": "Tomato",
-            "type": "fresh",
             "quantity": 18,
             "reorder_point": 15,
             "last_freshness_score": 64,
@@ -146,7 +75,6 @@ def _build_initial_state() -> dict[str, Any]:
         {
             "product_id": 2,
             "name": "Banana",
-            "type": "fresh",
             "quantity": 9,
             "reorder_point": 12,
             "last_freshness_score": 58,
@@ -158,48 +86,11 @@ def _build_initial_state() -> dict[str, Any]:
         {
             "product_id": 3,
             "name": "Apple",
-            "type": "fresh",
             "quantity": 22,
             "reorder_point": 10,
             "last_freshness_score": 88,
             "last_freshness_class": "Fresh",
             "nearest_expiry_days": None,
-            "updated_at": now_str,
-            "source": "manual",
-        },
-        {
-            "product_id": 4,
-            "name": "Biscuits",
-            "type": "packaged",
-            "quantity": 54,
-            "reorder_point": 25,
-            "last_freshness_score": None,
-            "last_freshness_class": None,
-            "nearest_expiry_days": -2,
-            "updated_at": now_str,
-            "source": "manual",
-        },
-        {
-            "product_id": 5,
-            "name": "Chips",
-            "type": "packaged",
-            "quantity": 16,
-            "reorder_point": 20,
-            "last_freshness_score": None,
-            "last_freshness_class": None,
-            "nearest_expiry_days": 2,
-            "updated_at": now_str,
-            "source": "manual",
-        },
-        {
-            "product_id": 6,
-            "name": "Noodles",
-            "type": "packaged",
-            "quantity": 42,
-            "reorder_point": 30,
-            "last_freshness_score": None,
-            "last_freshness_class": None,
-            "nearest_expiry_days": 11,
             "updated_at": now_str,
             "source": "manual",
         },
@@ -211,9 +102,6 @@ def _build_initial_state() -> dict[str, Any]:
         1: 24,  # Tomato
         2: 18,  # Banana
         3: 10,  # Apple
-        4: 30,  # Biscuits
-        5: 22,  # Chips
-        6: 26,  # Noodles
     }
     prod_map = {p["id"]: p for p in products}
     sales_records: list[dict[str, Any]] = []
@@ -296,8 +184,8 @@ def _build_initial_state() -> dict[str, Any]:
         {
             "id": 3,
             "type": "expiry",
-            "product_name": "Biscuits",
-            "message": "Batch #1 (6 packs) expired 2 days ago — remove from shelf.",
+            "product_name": "Banana",
+            "message": "Bananas received 6 days ago are past their usual shelf life — check and clear.",
             "created_at": (today - timedelta(days=1)).strftime("%Y-%m-%d 17:30"),
             "resolved": False,
         },
@@ -317,14 +205,6 @@ def _build_initial_state() -> dict[str, Any]:
             "created_at": (today - timedelta(days=2)).strftime("%Y-%m-%d 14:20"),
             "resolved": False,
         },
-        {
-            "id": 6,
-            "type": "restock",
-            "product_name": "Chips",
-            "message": "Stock is 16 packs (below reorder point of 20 packs).",
-            "created_at": (today - timedelta(days=0)).strftime("%Y-%m-%d 10:05"),
-            "resolved": False,
-        },
     ]
 
     # Unregistered RFID tags waiting to be linked to products
@@ -341,8 +221,6 @@ def _build_initial_state() -> dict[str, Any]:
 
     return {
         "products": products,
-        "batches": batches,
-        "next_batch_id": len(batches) + 1,
         "inventory": inventory,
         "sales": sales_records,
         "expenses": expenses,
@@ -359,11 +237,9 @@ _STATE: dict[str, Any] = _build_initial_state()
 
 def reset_mock_state() -> None:
     """Reset in-memory mock data back to its seeded initial state."""
-    global _STATE, _freshness_rng, _scan_rng, _scan_counter
+    global _STATE, _freshness_rng
     _STATE = _build_initial_state()
     _freshness_rng = random.Random(_FRESHNESS_SEED)
-    _scan_rng = random.Random(_SCAN_SEED)
-    _scan_counter = 0
     _freshness_history.clear()
 
 
@@ -372,16 +248,6 @@ def _get_product(product_id: int) -> dict[str, Any]:
         if p["id"] == int(product_id):
             return p
     raise ValueError(f"Unknown product_id: {product_id}")
-
-
-def _recompute_packaged_expiry(product_id: int) -> None:
-    """Refresh nearest_expiry_days for a packaged inventory row from its batches."""
-    prod_batches = [b for b in _STATE["batches"] if b["product_id"] == int(product_id)]
-    nearest = min((b["days_left"] for b in prod_batches), default=None)
-    for row in _STATE["inventory"]:
-        if row["product_id"] == int(product_id):
-            row["nearest_expiry_days"] = nearest
-            break
 
 
 def mock_get_products() -> list[dict[str, Any]]:
@@ -400,48 +266,6 @@ def mock_update_inventory(product_id: int, quantity: int) -> dict[str, Any]:
             item["source"] = "manual"
             return dict(item)
     raise ValueError(f"Product {product_id} not found in inventory")
-
-
-def mock_get_batches() -> list[dict[str, Any]]:
-    sorted_batches = sorted(_STATE["batches"], key=lambda b: b["days_left"])
-    return [dict(b) for b in sorted_batches]
-
-
-def mock_create_batch(
-    product_id: int,
-    expiry_date: str,
-    quantity: int,
-    entered_by: str = "manual",
-    mfg_date: str | None = None,
-) -> dict[str, Any]:
-    prod = _get_product(product_id)
-    exp_dt = date.fromisoformat(expiry_date)
-    days_left = (exp_dt - date.today()).days
-
-    batch = {
-        "id": _STATE["next_batch_id"],
-        "product_id": int(product_id),
-        "product_name": prod["name"],
-        "expiry_date": exp_dt.isoformat(),
-        "days_left": days_left,
-        "quantity": int(quantity),
-        "entered_by": entered_by,
-    }
-    if mfg_date:
-        batch["mfg_date"] = mfg_date
-
-    _STATE["next_batch_id"] += 1
-    _STATE["batches"].append(batch)
-
-    # Keep inventory quantity & nearest expiry synced with newly added batch
-    for inv in _STATE["inventory"]:
-        if inv["product_id"] == int(product_id):
-            inv["quantity"] = int(inv["quantity"]) + int(quantity)
-            inv["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-            inv["source"] = "manual"
-            break
-    _recompute_packaged_expiry(int(product_id))
-    return dict(batch)
 
 
 # Demo freshness checks (same JSON shape as POST /api/v1/freshness/analyze). In-memory only.
@@ -511,7 +335,7 @@ def mock_get_pricing(product_id: int) -> dict[str, Any]:
     base = prod["base_price"]
     # Derive recommendation from current inventory freshness or nearest expiry
     inv = next((i for i in _STATE["inventory"] if i["product_id"] == int(product_id)), None)
-    if inv and prod["type"] == "fresh":
+    if inv:
         f_class = inv.get("last_freshness_class") or "Fresh"
         if f_class == "Near-expiry":
             disc = 25
@@ -522,108 +346,12 @@ def mock_get_pricing(product_id: int) -> dict[str, Any]:
         else:
             disc = 0
             reason = "Freshness is optimal; no markdown needed."
-    elif inv and prod["type"] == "packaged":
-        days_left = inv.get("nearest_expiry_days")
-        if days_left is not None and days_left < 0:
-            disc = 50
-            reason = "Contains expired batch — remove expired units from shelf immediately."
-        elif days_left is not None and days_left <= 3:
-            disc = 35
-            reason = f"Batch expires in {days_left} day(s); 35% clearance discount advised."
-        elif days_left is not None and days_left <= 14:
-            disc = 15
-            reason = f"Batch expires in {days_left} days; 15% discount boosts turnover."
-        else:
-            disc = 0
-            reason = "Adequate shelf life remaining; sell at MRP."
     else:
         disc = 0
         reason = "Standard pricing applies."
 
     return {
         "base_price": base,
-        "recommended_price": round(base * (1 - disc / 100.0), 2),
-        "discount_pct": disc,
-        "reason": reason,
-    }
-
-
-def mock_scan_expiry() -> dict[str, Any]:
-    """Simulate packet OCR scan; ~1 in 4 returns null expiry or low confidence."""
-    global _scan_counter
-    _scan_counter += 1
-
-    packaged = [p for p in _STATE["products"] if p["type"] == "packaged"]
-    prod = _scan_rng.choice(packaged)
-    today = date.today()
-    mfg = today - timedelta(days=_scan_rng.randint(30, 120))
-
-    # Every 4th scan (plus probabilistic roll) forces a low-confidence / missing expiry date
-    is_low_conf = (_scan_counter % 4 == 0) or (_scan_rng.random() < 0.15)
-    offset_days = _scan_rng.choice([-1, 2, 5, 10, 24, 48])
-    exp_date = today + timedelta(days=offset_days)
-
-    if is_low_conf:
-        # Either missing expiry_date or low OCR confidence (< 0.6)
-        missing_date = (_scan_counter % 8 == 0) or (_scan_rng.random() < 0.5)
-        if missing_date:
-            expiry_str = None
-            days_left = None
-            ocr_conf = round(_scan_rng.uniform(0.32, 0.54), 2)
-            ocr_text = (
-                f"{prod['name'].upper()} NET WT 100g\n"
-                f"MFD: {mfg.strftime('%d/%m/%Y')}\n"
-                f"BEST BEFORE: [BLURRED / UNREADABLE]\n"
-                f"MRP Rs.{int(prod['base_price'])}.00"
-            )
-        else:
-            expiry_str = exp_date.isoformat()
-            days_left = offset_days
-            ocr_conf = round(_scan_rng.uniform(0.38, 0.57), 2)
-            ocr_text = (
-                f"{prod['name'].upper()} PACK\n"
-                f"PKD {mfg.strftime('%d %b %Y')}\n"
-                f"EXP {exp_date.strftime('%d/%m/%Y')} (glare detected)\n"
-                f"MRP Rs.{int(prod['base_price'])}.00"
-            )
-    else:
-        expiry_str = exp_date.isoformat()
-        days_left = offset_days
-        ocr_conf = round(_scan_rng.uniform(0.81, 0.97), 2)
-        ocr_text = (
-            f"{prod['name'].upper()} - RETAIL PACK\n"
-            f"MFG DATE: {mfg.strftime('%d-%m-%Y')}\n"
-            f"EXPIRY DATE: {exp_date.strftime('%d-%m-%Y')}\n"
-            f"BATCH NO: RV{_scan_rng.randint(100, 999)} MRP Rs.{int(prod['base_price'])}.00"
-        )
-
-    # Calculate discount suggestion for scanned packet
-    base = prod["base_price"]
-    if days_left is None:
-        disc = 0
-        reason = "Expiry date could not be read reliably; verify date manually to compute markdown."
-    elif days_left < 0:
-        disc = 50
-        reason = "Packet is past expiry date — do not sell; remove from active shelf."
-    elif days_left <= 3:
-        disc = 35
-        reason = f"Expires in {days_left} day(s); 35% discount recommended for urgent sale."
-    elif days_left <= 14:
-        disc = 15
-        reason = f"Expires in {days_left} days; 15% discount helps clear stock before expiry."
-    else:
-        disc = 0
-        reason = f"{days_left} days remaining; safe to sell at full MRP."
-
-    return {
-        "product_id": prod["id"],
-        "product_name": prod["name"],
-        "barcode": prod["barcode"],
-        "expiry_date": expiry_str,
-        "mfg_date": mfg.isoformat(),
-        "days_left": days_left,
-        "ocr_text": ocr_text,
-        "ocr_confidence": ocr_conf,
         "recommended_price": round(base * (1 - disc / 100.0), 2),
         "discount_pct": disc,
         "reason": reason,

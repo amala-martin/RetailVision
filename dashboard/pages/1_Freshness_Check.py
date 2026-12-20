@@ -38,7 +38,7 @@ if config.USE_MOCK:
     )
 
 products = api_client.get_products()
-fresh_products = [p for p in products if p.get("type") == "fresh"]
+fresh_products = products  # the catalogue holds fresh produce only (D-48)
 supported_names = fv.supported_product_names(fresh_products)
 
 st.info(
@@ -60,7 +60,7 @@ if selected_product is not None and not fv.is_model_supported(selected_product):
 # Optional: link the check to the stock batch being photographed (live mode), to track quality per batch.
 selected_batch_id = None
 if selected_product is not None and not config.USE_MOCK:
-    product_batches = [b for b in api_client.get_batches(product_type="fresh")
+    product_batches = [b for b in api_client.get_batches()
                        if b.get("product_id") == selected_product["id"]]
     if product_batches:
         NO_BATCH = "No batch (not linked)"
